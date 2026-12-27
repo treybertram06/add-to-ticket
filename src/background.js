@@ -63,10 +63,12 @@ async function addPart(ticketId, part, options, known) {
 //   attached it is under Attached Parts
 //   changes  anything else on the ticket that changed, which should be nothing
 //   reason   why it was not attached
+//   badStock RepairDesk gave the new part a stock count below zero, which it does
+//            now and then for no reason we could find
 // It throws when it can't tell whether the part was saved. If it returns without
 // `added`, nothing was saved and the part can safely be ordered the plain way.
 async function attachPart(ticketId, lineId, part, settings, known) {
-  const result = { added: false, attached: false, changes: [], reason: '' };
+  const result = { added: false, attached: false, changes: [], reason: '', badStock: false };
   let before;
   let body;
   try {
@@ -98,6 +100,7 @@ async function attachPart(ticketId, lineId, part, settings, known) {
   }
   const added = newlyAttached(before, after, lineId, part.name);
   result.attached = Boolean(added);
+  result.badStock = Number(added?.in_stock) < 0;
   result.added = result.attached || Boolean(findDuplicate(orders.filter((o) => !known.has(o.id)), ticketId, part));
   result.changes = ticketChanges(before, after, added);
   // Never let it touch a second ticket after it changed something it shouldn't.
@@ -108,6 +111,16 @@ async function attachPart(ticketId, lineId, part, settings, known) {
   }
   if (!result.attached && !result.reason) result.reason = 'RepairDesk did not attach it.';
   return result;
+}
+
+// The stock record of a recent special order that has a tax class. Attached parts
+// have none.
+async function taxExample(orders) {
+  for (const order of orders.slice(0, 8)) {
+    const stock = await client.stockRecord(order.product_id).catch(() => null);
+    if (stock?.tax_class) return stock;
+  }
+  return null;
 }
 
 const handlers = {
@@ -142,7 +155,7 @@ const handlers = {
     // Once attachPart has ordered it, a second request would order it twice.
     if (!attach?.added && !part.cost) await addPart(ticketId, part, options, known);
     if (!attach?.added && part.cost) {
-      const like = before.length ? await client.stockRecord(before[0].product_id).catch(() => null) : null;
+      const like = await taxExample(before);
       try {
         await addPart(ticketId, part, { ...options, withCost: true, like }, known);
       } catch (error) {

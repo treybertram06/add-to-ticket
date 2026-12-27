@@ -193,6 +193,8 @@ test('leaves tickets alone that it does not understand', () => {
   assert.match(problem((v1) => { v1.summary.total_without_symbol = '1200.00'; }), /add up/);
   assert.match(problem((v1) => { delete v1.summary.total_without_symbol; }), /add up/);
   assert.match(problem((v1) => { delete v1.devices[0].gst; }), /price/);
+  assert.match(problem((v1) => { v1.devices[0].custom_fields = [{ name: 'Shelf', value: 'B2' }]; }), /custom fields/);
+  assert.equal(problem((v1) => { v1.devices[0].custom_fields = [{ name: 'Shelf', value: '' }]; }), '');
 });
 
 test('finds the attached part and notices anything else that changed', () => {

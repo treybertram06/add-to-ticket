@@ -164,6 +164,7 @@ $('form').addEventListener('submit', async (event) => {
     const attach = result.attach;
     $('attach-note').textContent = [
       attach && !attach.attached && `It is a special order on the ticket, but not under Attached Parts. ${attach.reason}`,
+      attach?.badStock && 'RepairDesk gave the new part a stock count below zero. Correct it on the part in RepairDesk.',
       attach?.changes.length && `Check this ticket. Adding the part also changed: ${attach.changes.join('; ')}. The extension will no longer use Attached Parts until you turn it back on in settings.`,
     ]
       .filter(Boolean)

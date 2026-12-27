@@ -28,6 +28,7 @@ export function attachProblem(v1, v2, lineId) {
   if (!line || !item) return 'The repair could not be found on the ticket.';
   if (Number(line.item_type) !== REPAIR) return 'That line of the ticket is not a repair.';
   if (!Array.isArray(line.parts)) return 'RepairDesk did not list the parts on the repair.';
+  if ((line.custom_fields ?? []).some((f) => text(f?.value))) return 'The repair has custom fields filled in.';
   const { invoice, deposit_invoice: deposit } = v1.summary;
   if (invoice?.isInvoice || deposit?.isLinked || paid(invoice) || paid(deposit)) return 'The ticket already has an invoice, deposit or payment.';
   if (v1.devices.some((d) => Number(d.tax_inclusive))) return 'The ticket has prices with tax included.';
