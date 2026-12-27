@@ -84,5 +84,6 @@ test('a bare repair name is not a device', () => {
   assert.deepEqual(rankTickets([ticket('T-1', line('', 'Battery Replacement'))], part, { now }), []);
   // A line that does not match must not hide one that does.
   const two = ticket('T-2', line('', 'Battery Replacement'), line('iPhone 13 Mini', 'Diagnostic'));
-  assert.deepEqual(rankTickets([two], part, { now }).map((t) => t.number), ['T-2']);
+  two.lines.forEach((l, i) => (l.id = i + 1));
+  assert.deepEqual(rankTickets([two], part, { now }).map((t) => [t.number, t.match.lineId]), [['T-2', 2]]);
 });

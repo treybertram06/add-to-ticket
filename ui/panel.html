@@ -38,6 +38,7 @@
     </section>
 
     <footer>
+      <div id="repair-row" hidden><label for="repair">Attach to repair</label><select id="repair"></select></div>
       <p id="message" class="message" role="alert" hidden></p>
       <button id="add" class="main" type="submit" disabled>Choose a ticket</button>
     </footer>
@@ -46,6 +47,7 @@
   <main id="done" hidden>
     <p class="message" role="status"><strong id="done-text"></strong></p>
     <p id="cost-note" class="message warn" hidden></p>
+    <p id="attach-note" class="message warn" hidden>The part is on the ticket but not under Attached Parts. Attach it there in RepairDesk.</p>
     <p>This only records the part. You still need to buy it here.</p>
     <p><a id="done-link" target="_blank" rel="noopener">Open the ticket in RepairDesk</a></p>
     <button id="done-close" class="main" type="button">Done</button>

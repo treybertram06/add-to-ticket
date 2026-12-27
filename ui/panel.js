@@ -47,6 +47,16 @@ const shortDate = (created) => {
   return Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
 };
 
+const lineText = (line) => [line.device, line.repair.trim()].filter(Boolean).join(': ');
+
+// A part belongs to one repair, so ask which when the ticket has several.
+function showRepairs() {
+  const lines = chosen?.lines ?? [];
+  $('repair').replaceChildren(...lines.map((l) => new Option(lineText(l), l.id)));
+  $('repair').value = String(chosen?.match?.lineId ?? lines[0]?.id ?? '');
+  $('repair-row').hidden = lines.length < 2;
+}
+
 function ticketRow(ticket) {
   const row = node('label', 'ticket');
   const radio = node('input');
@@ -58,17 +68,21 @@ function ticketRow(ticket) {
     chosen = ticket;
     confirmDuplicate = false;
     say('');
+    showRepairs();
     updateButton();
   });
   row.append(radio, node('strong', '', `${ticket.number}  ${ticket.customer}`), node('span', 'quiet', shortDate(ticket.created)));
   for (const line of ticket.lines) {
-    row.append(node('span', 'line', [line.device, line.repair.trim()].filter(Boolean).join(': ')), node('span', 'line quiet', line.status));
+    row.append(node('span', 'line', lineText(line)), node('span', 'line quiet', line.status));
   }
   return row;
 }
 
 function render(tickets) {
-  if (chosen && !tickets.some((t) => t.id === chosen.id)) chosen = null;
+  if (chosen && !tickets.some((t) => t.id === chosen.id)) {
+    chosen = null;
+    showRepairs();
+  }
   $('tickets').querySelectorAll('.ticket').forEach((el) => el.remove());
   $('tickets').append(...tickets.map(ticketRow));
   updateButton();
@@ -134,7 +148,7 @@ $('form').addEventListener('submit', async (event) => {
       say('The listing changed while this was open. Check the part, then add it.', 'warn');
       return;
     }
-    const result = await ask('add', { ticketId: ticket.id, part: edited, allowDuplicate: confirmDuplicate });
+    const result = await ask('add', { ticketId: ticket.id, lineId: Number($('repair').value) || null, part: edited, allowDuplicate: confirmDuplicate });
     if (result.duplicate) {
       confirmDuplicate = true;
       say(`${ticket.number} already has this part: ${result.name}.`, 'warn');
@@ -147,6 +161,7 @@ $('form').addEventListener('submit', async (event) => {
         ? `${result.costSaved === null ? 'The unit cost could not be checked.' : 'RepairDesk did not save the unit cost.'} Open the part in RepairDesk and make sure it says ${costText}. ${result.refusal ?? ''}`.trim()
         : '';
     $('cost-note').hidden = !$('cost-note').textContent;
+    $('attach-note').hidden = result.attached !== false;
     settings = (await ask('status')).settings; // The address may have been added since.
     const address = ticketAddress(ticket);
     if (address) $('done-link').href = address;

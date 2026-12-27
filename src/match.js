@@ -294,7 +294,7 @@ export function rankTickets(tickets, part, { statusOrder = [], now = Date.now(),
       else if (place > 0) score += 4;
       const age = Math.max(0, (now - Date.parse((ticket.created ?? '').replace(' ', 'T'))) / DAY);
       score += 8 * 0.5 ** ((Number.isFinite(age) ? age : 365) / 30);
-      if (!best || score > best.score) best = { score, fits: evidence >= 15 };
+      if (!best || score > best.score) best = { score, lineId: line.id, fits: evidence >= 15 };
     }
     if (best) ranked.push({ ...ticket, match: best });
   }

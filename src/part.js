@@ -55,7 +55,7 @@ function stockRecord(part, like) {
   };
 }
 
-export function requestBody(part, { supplierId, staffName, withCost = false, like } = {}) {
+export function requestBody(part, { supplierId, staffName, lineId, withCost = false, like } = {}) {
   const costSaved = withCost && part.cost > 0;
   const body = {
     name: part.name.trim().slice(0, 255),
@@ -65,6 +65,9 @@ export function requestBody(part, { supplierId, staffName, withCost = false, lik
       order_notes: orderNotes(part, { staffName, costSaved }),
     },
   };
+  // The repair it belongs to. Without this the part is on the ticket but not
+  // under Attached Parts.
+  if (lineId) body.specialPart.repair_ref = Number(lineId);
   if (costSaved) body.invIdx = stockRecord(part, like);
   if (supplierId) body.vendor = Number(supplierId);
   return body;
@@ -93,4 +96,10 @@ export function findDuplicate(orders, ticketId, part) {
     const sameProduct = key && productKey(o.order_link) === key;
     return sameProduct && (key.startsWith('amazon:') || sameText(o.name, part.name));
   });
+}
+
+// Whether a ticket's repair has the part attached, or null when it can't be told.
+export function isAttached(ticket, lineId, name) {
+  const line = ticket?.devices?.find((d) => Number(d.id) === Number(lineId));
+  return Array.isArray(line?.parts) ? line.parts.some((p) => sameText(p.name, name)) : null;
 }

@@ -6,7 +6,7 @@ import { createClient, RepairDeskError } from './repairdesk.js';
 import { toTicket, searchLocal, remoteQueries, mergeTickets } from './tickets.js';
 import { rankTickets } from './match.js';
 import { guessCurrency } from './money.js';
-import { requestBody, findDuplicate } from './part.js';
+import { requestBody, findDuplicate, isAttached } from './part.js';
 
 const CACHE_MS = 3 * 60 * 1000;
 const FINISHED = /closed|cancel/i;
@@ -57,6 +57,9 @@ async function addPart(ticketId, part, options, known) {
   }
 }
 
+const attached = (ticketId, lineId, part) =>
+  client.ticketDetail(ticketId).then((ticket) => isAttached(ticket, lineId, part.name), () => null);
+
 const handlers = {
   async status() {
     const settings = await getSettings();
@@ -74,7 +77,7 @@ const handlers = {
     return mergeTickets(local, remote.flat().map(toTicket)).slice(0, 20);
   },
 
-  async add({ ticketId, part, allowDuplicate }) {
+  async add({ ticketId, lineId, part, allowDuplicate }) {
     const settings = await getSettings();
     const before = await client.recentSpecialOrders();
     const known = new Set(before.map((o) => o.id));
@@ -82,10 +85,10 @@ const handlers = {
       const existing = findDuplicate(before, ticketId, part);
       if (existing) return { duplicate: true, name: existing.name };
     }
-    const options = { supplierId: settings.suppliers[part.site], staffName: settings.staffName };
+    const options = { supplierId: settings.suppliers[part.site], staffName: settings.staffName, lineId };
     if (!part.cost) {
       await addPart(ticketId, part, options, known);
-      return { added: true, costSaved: null, refusal: '' };
+      return { added: true, costSaved: null, refusal: '', attached: await attached(ticketId, lineId, part) };
     }
 
     const like = before.length ? await client.stockRecord(before[0].product_id).catch(() => null) : null;
@@ -105,7 +108,7 @@ const handlers = {
     const orders = await client.recentSpecialOrders().catch(() => null);
     const saved = orders && findDuplicate(orders.filter((o) => !known.has(o.id)), ticketId, part);
     const costSaved = saved ? Math.abs(Number(saved.cost_price) - part.cost) < 0.005 : null;
-    return { added: true, costSaved: withoutCost ? false : costSaved, refusal };
+    return { added: true, costSaved: withoutCost ? false : costSaved, refusal, attached: await attached(ticketId, lineId, part) };
   },
 
   // Saving and checking are separate, so a token can be checked again later

@@ -32,7 +32,7 @@ Never put a token in a file in this folder. The extension needs RepairDesk's v2 
 
 ## What gets saved
 
-Each part is a special order with a name, quantity, link and supplier. The price goes in **Unit Cost** when the listing uses your shop's currency, and the panel asks for the cost when it doesn't. **Retail Price** stays 0, so the ticket total does not change. The option and your name (if you set one) go in the order note.
+Each part is a special order with a name, quantity, link and supplier. The price goes in **Unit Cost** when the listing uses your shop's currency, and the panel asks for the cost when it doesn't. **Retail Price** stays 0, so the ticket total does not change. The part is attached to the repair it is for, and the panel asks which one when a ticket has several. The option and your name (if you set one) go in the order note.
 
 ## Develop
 

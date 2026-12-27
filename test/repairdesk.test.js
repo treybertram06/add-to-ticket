@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createClient } from '../src/repairdesk.js';
-import { findDuplicate, orderNotes, productKey, requestBody, sameListing, shortTitle, suggestedName } from '../src/part.js';
+import { findDuplicate, isAttached, orderNotes, productKey, requestBody, sameListing, shortTitle, suggestedName } from '../src/part.js';
 import { guessCurrency, readPrice } from '../src/money.js';
 import { remoteQueries, searchLocal } from '../src/tickets.js';
 import { TICKETS } from './tickets.js';
@@ -19,7 +19,7 @@ test('sends the documented special part request', async () => {
     seen = { url, init };
     return reply(201, { statusCode: 201, data: { id: 1, item_no: '55', name: 'x' } });
   });
-  const saved = await client.addSpecialPart(10070, requestBody(part, { supplierId: '12', staffName: 'Sam' }));
+  const saved = await client.addSpecialPart(10070, requestBody(part, { supplierId: '12', staffName: 'Sam', lineId: 501 }));
   assert.equal(saved.item_no, '55');
   assert.equal(seen.url, 'https://api.repairdesk.co/api/web/v2/tickets/10070/special-parts');
   assert.equal(seen.init.headers.Authorization, 'Bearer secret');
@@ -28,6 +28,7 @@ test('sends the documented special part request', async () => {
     vendor: 12,
     specialPart: {
       required_qty: 2,
+      repair_ref: 501,
       order_link: 'https://www.amazon.ca/dp/B0ABCDEFGH',
       order_notes: 'Color: Black | Unit cost: 24.99 | Added by Sam',
     },
@@ -137,4 +138,12 @@ test('notices when another option was picked', () => {
   assert.ok(sameListing(part, { ...part, price: 'CAD $1.00' }));
   assert.ok(!sameListing(part, { ...part, options: [{ name: 'Color Name', value: 'White' }] }));
   assert.ok(!sameListing(part, { ...part, link: 'https://www.amazon.ca/dp/B0OTHER123' }));
+});
+
+test('checks that the part is attached to its repair', () => {
+  const ticket = { devices: [{ id: '501', parts: [{ name: 'iPhone 13 Battery ' }] }, { id: '502', parts: [] }] };
+  assert.equal(isAttached(ticket, 501, part.name), true);
+  assert.equal(isAttached(ticket, 502, part.name), false);
+  assert.equal(isAttached(ticket, 503, part.name), null);
+  assert.equal(isAttached(null, 501, part.name), null);
 });
