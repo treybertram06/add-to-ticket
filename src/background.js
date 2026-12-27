@@ -61,27 +61,35 @@ async function addPart(ticketId, part, options, known) {
 // Off unless the shop turns it on in settings. The part is already on the ticket
 // by now, so a problem here is reported and never fails the add.
 async function attachPart(ticketId, lineId, part, order) {
-  const result = { attached: false, changes: [], problem: '' };
+  const result = { attached: false, changes: [], unchecked: false, problem: '' };
   try {
     if (!lineId || !order) throw new RepairDeskError('unknown', 'The new part could not be found on the ticket.');
     const before = await client.ticketDetail(ticketId);
     const had = countAttached(before, lineId, order.name);
     if (had === null) throw new RepairDeskError('unknown', 'The repair could not be read.');
     let problem = '';
-    await client.updateTicket(attachBody(before, lineId, order, part.quantity)).catch((error) => (problem = error.message));
+    const body = attachBody(before, lineId, order, part.quantity);
+    result.unchecked = true; // Until the ticket has been read again.
+    let unanswered = false;
+    await client.updateTicket(body).catch((error) => {
+      problem = error.message;
+      unanswered = error.code === 'down'; // It could still go through later.
+    });
     // Compare even after an error, because the ticket may have changed anyway.
     const after = await client.ticketDetail(ticketId);
     result.attached = countAttached(after, lineId, order.name) > had;
     result.changes = ticketChanges(before, after, lineId, order.name);
     const copies = (await client.recentSpecialOrders()).filter((o) => o.id > order.id && Number(o.ticket_id) === Number(ticketId) && o.name === order.name);
     if (copies.length) result.changes.push('The special order was made twice');
+    result.unchecked = unanswered;
     if (!result.attached) result.problem = problem;
   } catch (error) {
     result.problem = error instanceof RepairDeskError ? error.message : 'Something went wrong in the extension.';
     if (!(error instanceof RepairDeskError)) console.error(error);
   }
-  // Never let it touch a second ticket after it changed something it shouldn't.
-  if (result.changes.length) await api.storage.local.set({ settings: { ...(await getSettings()), attachParts: false } });
+  // Never let it touch a second ticket after it changed something it shouldn't, or
+  // may have.
+  if (result.changes.length || result.unchecked) await api.storage.local.set({ settings: { ...(await getSettings()), attachParts: false } });
   return result;
 }
 

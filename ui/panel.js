@@ -164,10 +164,12 @@ $('form').addEventListener('submit', async (event) => {
     const attach = result.attach;
     $('attach-note').textContent = attach?.changes.length
       ? `Check this ticket. Attaching the part also changed: ${attach.changes.join('; ')}. Attaching is now turned off in settings.`
-      : attach && !attach.attached
-        ? `The part is on the ticket but not under Attached Parts. ${attach.problem}`.trim()
-        : '';
-    $('attach-note').className = `message ${attach?.changes.length ? 'bad' : 'warn'}`;
+      : attach?.unchecked
+        ? 'Check this ticket in RepairDesk. The extension tried to attach the part but could not confirm that nothing else changed. Attaching is now turned off in settings.'
+        : attach && !attach.attached
+          ? `The part is on the ticket but not under Attached Parts. ${attach.problem}`.trim()
+          : '';
+    $('attach-note').className = `message ${attach?.changes.length || attach?.unchecked ? 'bad' : 'warn'}`;
     $('attach-note').hidden = !$('attach-note').textContent;
     settings = (await ask('status')).settings; // The address may have been added since.
     const address = ticketAddress(ticket);
