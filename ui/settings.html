@@ -13,22 +13,25 @@
 
     <section>
       <h2>RepairDesk connection</h2>
-      <p id="connected" class="message" hidden>This browser is connected to RepairDesk.</p>
+      <ol id="steps">
+        <li>In RepairDesk, open Settings, then Store, then API Access, then API Tokens.</li>
+        <li>Click Generate API Token and make one just for this extension. Allow only Tickets: Update and Inventory: View.</li>
+        <li>Copy the token, paste it here and save it.</li>
+      </ol>
       <form id="token-form">
-        <ol id="steps">
-          <li>In RepairDesk, open Settings, then Store, then API Access, then API Tokens.</li>
-          <li>Click Generate API Token and make one just for this extension. Allow only Tickets: Update and Inventory: View.</li>
-          <li>Copy the token and paste it here.</li>
-        </ol>
         <label for="token">API token</label>
         <div class="row">
           <input id="token" type="password" required autocomplete="off" spellcheck="false">
-          <button class="main" type="submit">Connect</button>
+          <button class="main" type="submit">Save token</button>
         </div>
-        <p id="token-message" class="message" role="alert" hidden></p>
       </form>
+      <div id="saved-token" class="row" hidden>
+        <p>A token is saved in this browser.</p>
+        <button id="check" type="button">Check token</button>
+        <button id="remove" class="link" type="button">Remove</button>
+      </div>
+      <p id="token-message" class="message" role="status" hidden></p>
       <p class="quiet">The token is encrypted and stays in this browser. It is only ever sent to RepairDesk. Anyone who can use this browser can add parts with it.</p>
-      <button id="disconnect" class="link" type="button" hidden>Disconnect this browser</button>
     </section>
 
     <form id="shop" hidden>

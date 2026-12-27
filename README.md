@@ -26,7 +26,7 @@ The settings page opens when you install the extension.
 
 1. In RepairDesk, go to **Settings > Store > API Access > API Tokens**.
 2. Create a token just for this extension. Allow only **Tickets: Update** and **Inventory: View**.
-3. Paste it into the settings page and click **Connect**.
+3. Paste it into the settings page and click **Save token**. **Check token** tests the saved one at any time.
 
 Never put a token in a file in this folder. The extension needs RepairDesk's v2 API, which is not available to shops on a dedicated RepairDesk server.
 

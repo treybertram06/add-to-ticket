@@ -54,33 +54,53 @@ const readForm = () => ({
   address: $('address').value.trim(),
 });
 
-function setConnected(on) {
-  $('connected').hidden = !on;
-  $('disconnect').hidden = !on;
+function setSaved(on) {
+  $('saved-token').hidden = !on;
   $('steps').hidden = on;
-  document.querySelector('label[for="token"]').textContent = on ? 'Replace the token' : 'API token';
+  document.querySelector('label[for="token"]').textContent = on ? 'Replace the saved token' : 'API token';
+  if (!on) $('shop').hidden = true;
+}
+
+async function check() {
+  $('check').disabled = true;
+  say('token-message', 'Checking the token with RepairDesk…');
+  try {
+    await ask('checkToken');
+    const { settings } = await ask('status');
+    fill(await ask('lists'), settings);
+    // Keep the suggested choices, so the button works before anyone presses Save.
+    if (!settings.openStatuses) await ask('saveSettings', { settings: readForm() });
+    say('token-message', 'The token works. You can add parts from Amazon and AliExpress.');
+  } catch (error) {
+    $('shop').hidden = true;
+    say('token-message', error.detail ? `${error.message} (RepairDesk: ${error.detail})` : error.message, 'bad');
+  } finally {
+    $('check').disabled = false;
+  }
+}
+
+// Firefox lets people switch off site access, and the request must follow a click.
+async function allowed() {
+  const ok = await api.permissions.request(HOSTS).catch(() => true);
+  if (!ok) say('token-message', 'The extension needs permission to reach RepairDesk.', 'bad');
+  return ok;
 }
 
 $('token-form').addEventListener('submit', async (event) => {
   event.preventDefault();
-  const button = event.submitter ?? $('token-form').querySelector('button');
-  // Firefox lets people switch off site access, and the request must follow a click.
-  const allowed = await api.permissions.request(HOSTS).catch(() => true);
-  if (!allowed) return say('token-message', 'The extension needs permission to reach RepairDesk.', 'bad');
-  say('token-message', 'Checking the token with RepairDesk…');
-  button.disabled = true;
+  const access = allowed();
   try {
-    const lists = await ask('connect', { token: $('token').value });
-    $('token').value = '';
-    setConnected(true);
-    fill(lists, (await ask('status')).settings);
-    await ask('saveSettings', { settings: readForm() });
-    say('token-message', 'Connected. Check the choices below, then open a part on Amazon or AliExpress.');
+    await ask('saveToken', { token: $('token').value });
   } catch (error) {
-    say('token-message', error.detail ? `${error.message} (RepairDesk: ${error.detail})` : error.message, 'bad');
-  } finally {
-    button.disabled = false;
+    return say('token-message', error.message, 'bad');
   }
+  $('token').value = '';
+  setSaved(true);
+  if (await access) await check();
+});
+
+$('check').addEventListener('click', async () => {
+  if (await allowed()) await check();
 });
 
 $('shop').addEventListener('submit', async (event) => {
@@ -95,19 +115,12 @@ $('shop').addEventListener('submit', async (event) => {
   }
 });
 
-$('disconnect').addEventListener('click', async () => {
+$('remove').addEventListener('click', async () => {
   await ask('disconnect');
-  setConnected(false);
-  $('shop').hidden = true;
-  say('token-message', 'Disconnected. The token is gone from this browser. Delete it in RepairDesk too if you no longer need it.');
+  setSaved(false);
+  say('token-message', 'Removed. The token is gone from this browser. Delete it in RepairDesk too if you no longer need it.');
 });
 
-const status = await ask('status');
-setConnected(status.connected);
-if (status.connected) {
-  try {
-    fill(await ask('lists'), status.settings);
-  } catch (error) {
-    say('token-message', error.message, 'bad');
-  }
-}
+const { connected } = await ask('status');
+setSaved(connected);
+if (connected) await check();

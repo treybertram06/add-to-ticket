@@ -13,8 +13,8 @@ export class RepairDeskError extends Error {
 const FINISHED_NAME = /repaired|complete|collected|cancel|dispos|unlocked|closed|delivered|picked up/i;
 
 const MESSAGES = {
-  no_token: 'Add your RepairDesk token in settings first.',
-  bad_token: 'RepairDesk rejected the token. It may have expired. Create a new one and save it in settings.',
+  no_token: 'Save your RepairDesk token in settings first.',
+  bad_token: 'RepairDesk rejected the saved token. Check it in settings.',
   forbidden: 'The token is missing a permission. It needs Tickets: Update and Inventory: View.',
   not_found: 'RepairDesk could not find that ticket.',
   busy: 'RepairDesk is handling too many requests. Wait a minute and try again.',

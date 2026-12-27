@@ -9,3 +9,5 @@ fieldset { border: 0; padding: 0; margin: 0; }
 fieldset label { font-weight: 400; margin: 6px 0; }
 .row { display: flex; gap: 8px; }
 .quiet { margin-top: 4px; }
+#saved-token { align-items: center; }
+#saved-token p { flex: 1; }

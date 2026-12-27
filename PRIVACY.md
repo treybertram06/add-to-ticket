@@ -7,4 +7,4 @@ The extension sends data to one place: your own RepairDesk account, at `api.repa
 - **Product pages** are read only on Amazon and AliExpress, and only after you open the panel. The part you add is sent to RepairDesk.
 - **Your settings** (statuses, suppliers, your name and RepairDesk address) stay in this browser.
 
-Click **Disconnect this browser** in settings to erase the token.
+Click **Remove** in settings to erase the token.

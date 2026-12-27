@@ -80,28 +80,29 @@ const handlers = {
     }
   },
 
-  // Tries a new token before keeping it, so a bad paste never replaces a good one.
-  async connect({ token }) {
+  // Saving and checking are separate, so a token can be checked again later
+  // without pasting it again.
+  async saveToken({ token }) {
     // A copy can bring along quotes, line breaks or the word "Bearer".
     const value = String(token ?? '').replace(/^\s*bearer\s+/i, '').replace(/[^\x21-\x7e]|["'`]/g, '');
     if (!value) throw new RepairDeskError('bad_token', 'Paste your RepairDesk API token first.');
-    const trial = createClient({ getToken: async () => value });
-    let suppliers;
+    await saveToken(value);
+    cache = null;
+  },
+
+  async checkToken() {
     try {
-      await trial.listTickets({ pagesize: 1 });
-      suppliers = await trial.suppliers();
+      await client.listTickets({ pagesize: 1 });
+      await client.suppliers();
     } catch (error) {
-      if (error.code === 'bad_token' && value.length !== TOKEN_LENGTH) {
+      const length = (await readToken())?.length;
+      if (error.code === 'bad_token' && length !== TOKEN_LENGTH) {
         error.message =
-          `RepairDesk did not accept this. You pasted ${value.length} characters, and API tokens have ${TOKEN_LENGTH}. ` +
+          `RepairDesk did not accept this token. It has ${length} characters, and API tokens have ${TOKEN_LENGTH}. ` +
           'It may be cut short, or it may be the older API key from the same RepairDesk page. Use Generate API Token and copy the whole token.';
       }
       throw error;
     }
-    const statuses = await trial.statuses();
-    await saveToken(value);
-    cache = null;
-    return { statuses, suppliers, openStatuses: defaultOpenStatuses(statuses) };
   },
 
   async lists() {
