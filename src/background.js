@@ -6,7 +6,8 @@ import { createClient, RepairDeskError } from './repairdesk.js';
 import { toTicket, searchLocal, remoteQueries, mergeTickets } from './tickets.js';
 import { rankTickets } from './match.js';
 import { guessCurrency } from './money.js';
-import { requestBody, findDuplicate, isAttached } from './part.js';
+import { requestBody, findDuplicate } from './part.js';
+import { attachBody, countAttached, ticketChanges } from './attach.js';
 
 const CACHE_MS = 3 * 60 * 1000;
 const FINISHED = /closed|cancel/i;
@@ -15,7 +16,7 @@ const TOKEN_LENGTH = 64;
 let client = createClient({ getToken: readToken });
 let cache = null;
 
-const DEFAULTS = { openStatuses: null, suppliers: {}, staffName: '', address: '' };
+const DEFAULTS = { openStatuses: null, suppliers: {}, staffName: '', address: '', attachParts: false };
 const getSettings = async () => ({ ...DEFAULTS, currency: guessCurrency(), ...(await api.storage.local.get('settings')).settings });
 
 // Status names are each shop's own, so go by the type RepairDesk gives them.
@@ -57,8 +58,32 @@ async function addPart(ticketId, part, options, known) {
   }
 }
 
-const attached = (ticketId, lineId, part) =>
-  client.ticketDetail(ticketId).then((ticket) => isAttached(ticket, lineId, part.name), () => null);
+// Off unless the shop turns it on in settings. The part is already on the ticket
+// by now, so a problem here is reported and never fails the add.
+async function attachPart(ticketId, lineId, part, order) {
+  const result = { attached: false, changes: [], problem: '' };
+  try {
+    if (!lineId || !order) throw new RepairDeskError('unknown', 'The new part could not be found on the ticket.');
+    const before = await client.ticketDetail(ticketId);
+    const had = countAttached(before, lineId, order.name);
+    if (had === null) throw new RepairDeskError('unknown', 'The repair could not be read.');
+    let problem = '';
+    await client.updateTicket(attachBody(before, lineId, order, part.quantity)).catch((error) => (problem = error.message));
+    // Compare even after an error, because the ticket may have changed anyway.
+    const after = await client.ticketDetail(ticketId);
+    result.attached = countAttached(after, lineId, order.name) > had;
+    result.changes = ticketChanges(before, after, lineId, order.name);
+    const copies = (await client.recentSpecialOrders()).filter((o) => o.id > order.id && Number(o.ticket_id) === Number(ticketId) && o.name === order.name);
+    if (copies.length) result.changes.push('The special order was made twice');
+    if (!result.attached) result.problem = problem;
+  } catch (error) {
+    result.problem = error instanceof RepairDeskError ? error.message : 'Something went wrong in the extension.';
+    if (!(error instanceof RepairDeskError)) console.error(error);
+  }
+  // Never let it touch a second ticket after it changed something it shouldn't.
+  if (result.changes.length) await api.storage.local.set({ settings: { ...(await getSettings()), attachParts: false } });
+  return result;
+}
 
 const handlers = {
   async status() {
@@ -86,29 +111,28 @@ const handlers = {
       if (existing) return { duplicate: true, name: existing.name };
     }
     const options = { supplierId: settings.suppliers[part.site], staffName: settings.staffName, lineId };
-    if (!part.cost) {
-      await addPart(ticketId, part, options, known);
-      return { added: true, costSaved: null, refusal: '', attached: await attached(ticketId, lineId, part) };
-    }
-
-    const like = before.length ? await client.stockRecord(before[0].product_id).catch(() => null) : null;
     let withoutCost = false;
     let refusal = '';
-    try {
-      await addPart(ticketId, part, { ...options, withCost: true, like }, known);
-    } catch (error) {
-      // Try again without the cost only after a clear refusal. After a timeout the
-      // first request could still go through, and the part would be added twice.
-      if (error.code !== 'rejected' && error.status !== 500) throw error;
-      withoutCost = true;
-      if (error.code === 'rejected') refusal = error.message;
-      await addPart(ticketId, part, options, known);
+    if (!part.cost) await addPart(ticketId, part, options, known);
+    else {
+      const like = before.length ? await client.stockRecord(before[0].product_id).catch(() => null) : null;
+      try {
+        await addPart(ticketId, part, { ...options, withCost: true, like }, known);
+      } catch (error) {
+        // Try again without the cost only after a clear refusal. After a timeout the
+        // first request could still go through, and the part would be added twice.
+        if (error.code !== 'rejected' && error.status !== 500) throw error;
+        withoutCost = true;
+        if (error.code === 'rejected') refusal = error.message;
+        await addPart(ticketId, part, options, known);
+      }
     }
     // Look at what was really saved instead of trusting the answer.
     const orders = await client.recentSpecialOrders().catch(() => null);
     const saved = orders && findDuplicate(orders.filter((o) => !known.has(o.id)), ticketId, part);
     const costSaved = saved ? Math.abs(Number(saved.cost_price) - part.cost) < 0.005 : null;
-    return { added: true, costSaved: withoutCost ? false : costSaved, refusal, attached: await attached(ticketId, lineId, part) };
+    const attach = settings.attachParts ? await attachPart(ticketId, lineId, part, saved) : null;
+    return { added: true, costSaved: withoutCost ? false : costSaved, refusal, attach };
   },
 
   // Saving and checking are separate, so a token can be checked again later
@@ -145,8 +169,8 @@ const handlers = {
   },
 
   async saveSettings({ settings }) {
-    const { openStatuses, suppliers, staffName, address, currency } = settings;
-    await api.storage.local.set({ settings: { openStatuses, suppliers, staffName, address, currency } });
+    const { openStatuses, suppliers, staffName, address, currency, attachParts } = settings;
+    await api.storage.local.set({ settings: { openStatuses, suppliers, staffName, address, currency, attachParts } });
     cache = null;
   },
 

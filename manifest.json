@@ -3,7 +3,7 @@
   "name": "Add to ticket",
   "short_name": "Add to ticket",
   "description": "Add a part from an Amazon or AliExpress listing to a RepairDesk ticket. Not made or endorsed by RepairDesk.",
-  "version": "0.1.6",
+  "version": "0.1.7",
   "minimum_chrome_version": "121",
   "icons": { "16": "icons/16.png", "48": "icons/48.png", "128": "icons/128.png" },
   "action": { "default_title": "Add this part to a ticket" },

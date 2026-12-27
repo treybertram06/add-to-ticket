@@ -98,6 +98,7 @@ export function createClient({ getToken, fetch = globalThis.fetch.bind(globalThi
     stockRecord: async (productId) => (await call('GET', `/v2/inventory/products/${Number(productId)}`)).stock,
     // Only the older v1 API lists the parts attached to each repair.
     ticketDetail: (ticketId) => call('GET', `/v1/tickets/${Number(ticketId)}`),
+    updateTicket: (body) => call('PUT', '/v1/ticket/updateticket', { body }),
     addSpecialPart: (ticketId, body) => call('POST', `/v2/tickets/${Number(ticketId)}/special-parts`, { body }),
   };
 }

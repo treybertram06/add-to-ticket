@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createClient } from '../src/repairdesk.js';
-import { findDuplicate, isAttached, orderNotes, productKey, requestBody, sameListing, shortTitle, suggestedName } from '../src/part.js';
+import { findDuplicate, orderNotes, productKey, requestBody, sameListing, shortTitle, suggestedName } from '../src/part.js';
+import { attachBody, countAttached, ticketChanges } from '../src/attach.js';
 import { guessCurrency, readPrice } from '../src/money.js';
 import { remoteQueries, searchLocal } from '../src/tickets.js';
 import { TICKETS } from './tickets.js';
@@ -140,10 +141,33 @@ test('notices when another option was picked', () => {
   assert.ok(!sameListing(part, { ...part, link: 'https://www.amazon.ca/dp/B0OTHER123' }));
 });
 
-test('checks that the part is attached to its repair', () => {
-  const ticket = { devices: [{ id: '501', parts: [{ name: 'iPhone 13 Battery ' }] }, { id: '502', parts: [] }] };
-  assert.equal(isAttached(ticket, 501, part.name), true);
-  assert.equal(isAttached(ticket, 502, part.name), false);
-  assert.equal(isAttached(ticket, 503, part.name), null);
-  assert.equal(isAttached(null, 501, part.name), null);
+test('attaches a part and notices anything else that changed', () => {
+  const ticket = {
+    summary: { id: '9', total: '$145.60' },
+    devices: [
+      { id: '501', name: 'Battery', device: { id: '' }, price: '130.00', status: { name: 'Pending' }, parts: [] },
+      { id: '502', name: 'Screen', device: { id: '7' }, price: '90.00', parts: [{ name: 'Glue', quantity: '1' }] },
+    ],
+  };
+  const order = { id: 3, product_id: 77, name: 'New battery' };
+  const body = attachBody(ticket, 501, order, 2);
+  assert.deepEqual(body.summary, { id: 9 });
+  assert.deepEqual(body.devices.map((d) => [d.id, d.name, d.device, d.Parts[0].product_id, d.Parts[0].quantity]), [[501, 'Battery', 0, 77, 2]]);
+
+  const after = structuredClone(ticket);
+  after.devices[0].parts.push({ name: 'New battery', quantity: '2' });
+  assert.equal(countAttached(after, 501, 'new battery '), 1);
+  assert.equal(countAttached(after, 999, 'New battery'), null);
+  assert.deepEqual(ticketChanges(ticket, after, 501, order.name), []);
+
+  after.summary.total = '$0.00';
+  after.devices[0].price = '0.00';
+  after.devices[1].parts = [];
+  assert.deepEqual(ticketChanges(ticket, after, 501, order.name), [
+    'Total was $145.60, now $0.00',
+    'Battery: price was 130.00, now 0.00',
+    'Screen: other parts was Glue x1, now empty',
+  ]);
+  after.devices.pop();
+  assert.ok(ticketChanges(ticket, after, 501, order.name).includes('Repair "Screen" is gone'));
 });

@@ -54,7 +54,7 @@ function showRepairs() {
   const lines = chosen?.lines ?? [];
   $('repair').replaceChildren(...lines.map((l) => new Option(lineText(l), l.id)));
   $('repair').value = String(chosen?.match?.lineId ?? lines[0]?.id ?? '');
-  $('repair-row').hidden = lines.length < 2;
+  $('repair-row').hidden = lines.length < 2 || !settings.attachParts;
 }
 
 function ticketRow(ticket) {
@@ -161,7 +161,14 @@ $('form').addEventListener('submit', async (event) => {
         ? `${result.costSaved === null ? 'The unit cost could not be checked.' : 'RepairDesk did not save the unit cost.'} Open the part in RepairDesk and make sure it says ${costText}. ${result.refusal ?? ''}`.trim()
         : '';
     $('cost-note').hidden = !$('cost-note').textContent;
-    $('attach-note').hidden = result.attached !== false;
+    const attach = result.attach;
+    $('attach-note').textContent = attach?.changes.length
+      ? `Check this ticket. Attaching the part also changed: ${attach.changes.join('; ')}. Attaching is now turned off in settings.`
+      : attach && !attach.attached
+        ? `The part is on the ticket but not under Attached Parts. ${attach.problem}`.trim()
+        : '';
+    $('attach-note').className = `message ${attach?.changes.length ? 'bad' : 'warn'}`;
+    $('attach-note').hidden = !$('attach-note').textContent;
     settings = (await ask('status')).settings; // The address may have been added since.
     const address = ticketAddress(ticket);
     if (address) $('done-link').href = address;

@@ -45,6 +45,7 @@ function fill(lists, settings) {
   }
   $('currency').replaceChildren(...CURRENCIES.map((c) => new Option(c, c)));
   $('currency').value = settings.currency;
+  $('attach').checked = settings.attachParts;
   $('staff').value = settings.staffName;
   $('address').value = settings.address;
   $('shop').hidden = false;
@@ -54,6 +55,7 @@ const readForm = () => ({
   openStatuses: [...$('statuses').querySelectorAll('input:checked')].map((b) => b.value),
   suppliers: Object.fromEntries(SITES.map((s) => [s, $(`supplier-${s}`).value])),
   currency: $('currency').value,
+  attachParts: $('attach').checked,
   staffName: $('staff').value.trim(),
   address: $('address').value.trim(),
 });

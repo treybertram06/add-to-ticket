@@ -32,7 +32,9 @@ Never put a token in a file in this folder. The extension needs RepairDesk's v2 
 
 ## What gets saved
 
-Each part is a special order with a name, quantity, link and supplier. The price goes in **Unit Cost** when the listing uses your shop's currency, and the panel asks for the cost when it doesn't. **Retail Price** stays 0, so the ticket total does not change. The part is attached to the repair it is for, and the panel asks which one when a ticket has several. The option and your name (if you set one) go in the order note.
+Each part is a special order with a name, quantity, link and supplier. The price goes in **Unit Cost** when the listing uses your shop's currency, and the panel asks for the cost when it doesn't. **Retail Price** stays 0, so the ticket total does not change. The option and your name (if you set one) go in the order note.
+
+**Attached Parts (beta, off by default).** RepairDesk's API can't attach a special order directly, so this setting updates the whole ticket through its older API. The extension compares the ticket before and after. If anything else changed, it says what and turns the setting off.
 
 ## Develop
 
@@ -50,6 +52,7 @@ npm run lint
 | `src/money.js` | Reads prices and currencies |
 | `src/match.js` | Ranks tickets against a listing |
 | `src/part.js` | Builds the request and spots duplicates |
+| `src/attach.js` | Puts the part under Attached Parts and checks the ticket |
 | `src/tickets.js` | Searches tickets |
 | `src/vault.js` | Encrypts the saved token |
 | `src/repairdesk.js` | Calls the RepairDesk API |
