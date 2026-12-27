@@ -54,7 +54,7 @@ function showRepairs() {
   const lines = chosen?.lines ?? [];
   $('repair').replaceChildren(...lines.map((l) => new Option(lineText(l), l.id)));
   $('repair').value = String(chosen?.match?.lineId ?? lines[0]?.id ?? '');
-  $('repair-row').hidden = lines.length < 2 || !settings.attachParts;
+  $('repair-row').hidden = lines.length < 2 || !settings.attach;
 }
 
 function ticketRow(ticket) {
@@ -162,14 +162,13 @@ $('form').addEventListener('submit', async (event) => {
         : '';
     $('cost-note').hidden = !$('cost-note').textContent;
     const attach = result.attach;
-    $('attach-note').textContent = attach?.changes.length
-      ? `Check this ticket. Attaching the part also changed: ${attach.changes.join('; ')}. Attaching is now turned off in settings.`
-      : attach?.unchecked
-        ? 'Check this ticket in RepairDesk. The extension tried to attach the part but could not confirm that nothing else changed. Attaching is now turned off in settings.'
-        : attach && !attach.attached
-          ? `The part is on the ticket but not under Attached Parts. ${attach.problem}`.trim()
-          : '';
-    $('attach-note').className = `message ${attach?.changes.length || attach?.unchecked ? 'bad' : 'warn'}`;
+    $('attach-note').textContent = [
+      attach && !attach.attached && `It is a special order on the ticket, but not under Attached Parts. ${attach.reason}`,
+      attach?.changes.length && `Check this ticket. Adding the part also changed: ${attach.changes.join('; ')}. The extension will no longer use Attached Parts until you turn it back on in settings.`,
+    ]
+      .filter(Boolean)
+      .join(' ');
+    $('attach-note').className = `message ${attach?.changes.length ? 'bad' : 'warn'}`;
     $('attach-note').hidden = !$('attach-note').textContent;
     settings = (await ask('status')).settings; // The address may have been added since.
     const address = ticketAddress(ticket);

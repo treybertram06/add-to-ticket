@@ -10,6 +10,9 @@ export function shortTitle(title) {
   return clean.slice(0, 80).replace(/\s+\S*$/, '').trim();
 }
 
+// RepairDesk stores "&" in a part name as "&amp;" and removes anything in <>.
+export const partName = (name) => name.replace(/\s*&\s*/g, ' and ').replace(/[<>]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 255);
+
 export function suggestedName(part) {
   const option = (part.options ?? []).map((o) => o.value).filter(Boolean).join(', ');
   const base = shortTitle(part.title);
@@ -55,19 +58,18 @@ function stockRecord(part, like) {
   };
 }
 
-export function requestBody(part, { supplierId, staffName, lineId, withCost = false, like } = {}) {
+// Orders the part for the ticket without putting it under Attached Parts. Used when
+// attach.js can't.
+export function requestBody(part, { supplierId, staffName, withCost = false, like } = {}) {
   const costSaved = withCost && part.cost > 0;
   const body = {
-    name: part.name.trim().slice(0, 255),
+    name: partName(part.name),
     specialPart: {
       required_qty: part.quantity,
       order_link: part.link,
       order_notes: orderNotes(part, { staffName, costSaved }),
     },
   };
-  // The repair it belongs to. RepairDesk accepts this but does not attach the part;
-  // see attach.js.
-  if (lineId) body.specialPart.repair_ref = Number(lineId);
   if (costSaved) body.invIdx = stockRecord(part, like);
   if (supplierId) body.vendor = Number(supplierId);
   return body;
@@ -94,6 +96,6 @@ export function findDuplicate(orders, ticketId, part) {
   return orders.find((o) => {
     if (Number(o.ticket_id) !== Number(ticketId)) return false;
     const sameProduct = key && productKey(o.order_link) === key;
-    return sameProduct && (key.startsWith('amazon:') || sameText(o.name, part.name));
+    return sameProduct && (key.startsWith('amazon:') || sameText(o.name, partName(part.name)));
   });
 }

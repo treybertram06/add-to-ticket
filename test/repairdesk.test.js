@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createClient } from '../src/repairdesk.js';
 import { findDuplicate, orderNotes, productKey, requestBody, sameListing, shortTitle, suggestedName } from '../src/part.js';
-import { attachBody, countAttached, ticketChanges } from '../src/attach.js';
+import { attachBody, attachProblem, newlyAttached, ticketChanges } from '../src/attach.js';
 import { guessCurrency, readPrice } from '../src/money.js';
 import { remoteQueries, searchLocal } from '../src/tickets.js';
 import { TICKETS } from './tickets.js';
@@ -20,7 +20,7 @@ test('sends the documented special part request', async () => {
     seen = { url, init };
     return reply(201, { statusCode: 201, data: { id: 1, item_no: '55', name: 'x' } });
   });
-  const saved = await client.addSpecialPart(10070, requestBody(part, { supplierId: '12', staffName: 'Sam', lineId: 501 }));
+  const saved = await client.addSpecialPart(10070, requestBody(part, { supplierId: '12', staffName: 'Sam' }));
   assert.equal(saved.item_no, '55');
   assert.equal(seen.url, 'https://api.repairdesk.co/api/web/v2/tickets/10070/special-parts');
   assert.equal(seen.init.headers.Authorization, 'Bearer secret');
@@ -29,7 +29,6 @@ test('sends the documented special part request', async () => {
     vendor: 12,
     specialPart: {
       required_qty: 2,
-      repair_ref: 501,
       order_link: 'https://www.amazon.ca/dp/B0ABCDEFGH',
       order_notes: 'Color: Black | Unit cost: 24.99 | Added by Sam',
     },
@@ -141,33 +140,81 @@ test('notices when another option was picked', () => {
   assert.ok(!sameListing(part, { ...part, link: 'https://www.amazon.ca/dp/B0OTHER123' }));
 });
 
-test('attaches a part and notices anything else that changed', () => {
-  const ticket = {
-    summary: { id: '9', total: '$145.60' },
+function ticketPair() {
+  const plain = (subtotal, tax, total) => ({ subtotal_without_symbol: subtotal, discount_without_symbol: '0.00', total_tax_without_symbol: tax, total_without_symbol: total });
+  const line = (id, name, more) => ({
+    id: String(id), name, item_type: 3, repairProdItems: [{ id: '900', name }], price: '130.00', gst: '9.10', line_discount: '0.00', quantity: '1',
+    taxclass: { id: 4 }, tax_inclusive: 0, is_labor_category: 1, deviceCategory: 60, PostPreCategory: 60, parts: [], ...more,
+  });
+  const v1 = {
+    summary: { id: 9, order_id: 'T-9', total: '$1,275.60', ...plain('1130.00', '145.60', '1275.60'), invoice: { isInvoice: false, amount_paid: '', payments: [] }, deposit_invoice: { isLinked: false } },
     devices: [
-      { id: '501', name: 'Battery', device: { id: '' }, price: '130.00', status: { name: 'Pending' }, parts: [] },
-      { id: '502', name: 'Screen', device: { id: '7' }, price: '90.00', parts: [{ name: 'Glue', quantity: '1' }] },
+      line(501, 'Battery'),
+      line(502, 'Screen', { price: '1000.00', deviceCategory: null, PostPreCategory: null, taxclass: { id: 0 }, repairProdItems: [{ id: '901', name: 'A' }, { id: '902', name: 'B' }], parts: [{ crossId: '1', name: 'Glue', quantity: 1, status: 'Used' }] }),
     ],
   };
-  const order = { id: 3, product_id: 77, name: 'New battery' };
-  const body = attachBody(ticket, 501, order, 2);
-  assert.deepEqual(body.summary, { id: 9 });
-  assert.deepEqual(body.devices.map((d) => [d.id, d.name, d.device, d.Parts[0].product_id, d.Parts[0].quantity]), [[501, 'Battery', 0, 77, 2]]);
+  const v2 = { customer_id: 44, rush_job: 1, items: [{ id: 501, product_id: 0 }, { id: 502, product_id: 77 }] };
+  return { v1, v2 };
+}
 
-  const after = structuredClone(ticket);
-  after.devices[0].parts.push({ name: 'New battery', quantity: '2' });
-  assert.equal(countAttached(after, 501, 'new battery '), 1);
-  assert.equal(countAttached(after, 999, 'New battery'), null);
-  assert.deepEqual(ticketChanges(ticket, after, 501, order.name), []);
+test('attaches a part by sending one repair, without fields it can only guess', () => {
+  const { v1, v2 } = ticketPair();
+  assert.equal(attachProblem(v1, v2, 502), null);
+  const body = attachBody(v1, v2, 502, { ...part, name: 'Glass & <b>glue</b>', cost: 5, quantity: 2 }, { supplier: { id: 7, name: 'Amazon' }, now: new Date(2026, 0, 2, 3, 4, 5) });
+  assert.deepEqual(body.summary, { id: 9, ticket_id: 9, order_id: 'T-9', subtotal: 1130, discount: 0, total_tax: 145.6, total: 1275.6, customer_id: 44 });
+  assert.equal(body.ticketInv.length, 1);
+  const { ticketInvParts, ...line } = body.ticketInv[0];
+  assert.deepEqual(line, {
+    id: 502, product_id: 77, name: 'Screen', prod_type: 3, quantity: 1, price: 1000, gst: 9.1, line_discount: 0, cart_id: 9,
+    repair_prod_id: '901,902', repairProblems: [{ id: 901, name: 'A' }, { id: 902, name: 'B' }], is_labor_category: 1,
+  });
+  assert.equal(ticketInvParts.length, 1);
+  assert.deepEqual(
+    ticketInvParts[0],
+    { name: 'Glass and b glue /b', quantity: 2, cost_price: 5, price: 5, retail_price: 0, orderLink: part.link, orderNotes: 'Color: Black', supplier: 'Amazon', vendor_id: 7,
+      orderDate: '2026-01-02 03:04:05', is_special: 1, prod_type: 10, status: 'Pending', product_id: 0, special_part_id: 0 },
+  );
+  const first = attachBody(v1, v2, 501, part).ticketInv[0];
+  assert.deepEqual([first.taxclass, first.category_id, first.PostPreCategory, 'supplier' in first.ticketInvParts[0]], [4, 60, 60, false]);
+});
+
+test('leaves tickets alone that it does not understand', () => {
+  const problem = (change, lineId = 501) => {
+    const { v1, v2 } = ticketPair();
+    change(v1, v2);
+    return attachProblem(v1, v2, lineId) ?? '';
+  };
+  assert.match(problem(() => {}, 999), /not be found/);
+  assert.match(problem((v1) => { v1.devices[0].item_type = 0; }), /not a repair/);
+  assert.match(problem((v1) => { v1.summary.invoice.isInvoice = true; }), /invoice/);
+  assert.match(problem((v1) => { v1.summary.deposit_invoice.isLinked = true; }), /deposit/);
+  assert.match(problem((v1) => { v1.summary.invoice.amount_paid = '20.00'; }), /payment/);
+  assert.match(problem((v1) => { v1.devices[1].tax_inclusive = 1; }), /tax included/);
+  assert.match(problem((v1) => { v1.summary.total_without_symbol = '1200.00'; }), /add up/);
+  assert.match(problem((v1) => { delete v1.summary.total_without_symbol; }), /add up/);
+  assert.match(problem((v1) => { delete v1.devices[0].gst; }), /price/);
+});
+
+test('finds the attached part and notices anything else that changed', () => {
+  const before = ticketPair().v1;
+  const after = structuredClone(before);
+  after.devices[1].parts.push({ crossId: '2', name: 'Glue', quantity: 1, status: 'Pending' });
+  assert.equal(newlyAttached(before, after, 501, 'Glue'), null);
+  assert.equal(newlyAttached(before, before, 502, 'Glue'), null);
+  const added = newlyAttached(before, after, 502, 'glue ');
+  assert.equal(added.crossId, '2');
+  assert.deepEqual(ticketChanges(before, after, added), []);
 
   after.summary.total = '$0.00';
   after.devices[0].price = '0.00';
-  after.devices[1].parts = [];
-  assert.deepEqual(ticketChanges(ticket, after, 501, order.name), [
-    'Total was $145.60, now $0.00',
+  after.devices[0].repairProdItems = [];
+  after.devices[1].parts.shift();
+  assert.deepEqual(ticketChanges(before, after, added), [
+    'Total was $1,275.60, now $0.00',
+    'Battery: repairs was 900, now empty',
     'Battery: price was 130.00, now 0.00',
-    'Screen: other parts was Glue x1, now empty',
+    'Screen: other parts was Glue x1 Used, now empty',
   ]);
   after.devices.pop();
-  assert.ok(ticketChanges(ticket, after, 501, order.name).includes('Repair "Screen" is gone'));
+  assert.ok(ticketChanges(before, after, null).includes('Repair "Screen" is gone'));
 });

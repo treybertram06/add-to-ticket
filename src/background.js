@@ -7,7 +7,7 @@ import { toTicket, searchLocal, remoteQueries, mergeTickets } from './tickets.js
 import { rankTickets } from './match.js';
 import { guessCurrency } from './money.js';
 import { requestBody, findDuplicate } from './part.js';
-import { attachBody, countAttached, ticketChanges } from './attach.js';
+import { attachBody, attachProblem, newlyAttached, ticketChanges } from './attach.js';
 
 const CACHE_MS = 3 * 60 * 1000;
 const FINISHED = /closed|cancel/i;
@@ -16,15 +16,8 @@ const TOKEN_LENGTH = 64;
 let client = createClient({ getToken: readToken });
 let cache = null;
 
-const DEFAULTS = { openStatuses: null, suppliers: {}, staffName: '', address: '', attachParts: false };
-const getSettings = async () => ({
-  ...DEFAULTS,
-  currency: guessCurrency(),
-  ...(await api.storage.local.get('settings')).settings,
-  // Switched off in 0.1.9, also where a shop had it on: RepairDesk deletes every
-  // repair that the update leaves out, and attachBody sends only one.
-  attachParts: false,
-});
+const DEFAULTS = { openStatuses: null, suppliers: {}, staffName: '', address: '', attach: true };
+const getSettings = async () => ({ ...DEFAULTS, currency: guessCurrency(), ...(await api.storage.local.get('settings')).settings });
 
 // Status names are each shop's own, so go by the type RepairDesk gives them.
 // "Waiting for parts" comes first because that is what this extension is for.
@@ -65,38 +58,55 @@ async function addPart(ticketId, part, options, known) {
   }
 }
 
-// Off unless the shop turns it on in settings. The part is already on the ticket
-// by now, so a problem here is reported and never fails the add.
-async function attachPart(ticketId, lineId, part, order) {
-  const result = { attached: false, changes: [], unchecked: false, problem: '' };
+// Orders the part and puts it under Attached Parts in one request. Returns:
+//   added    the order was made
+//   attached it is under Attached Parts
+//   changes  anything else on the ticket that changed, which should be nothing
+//   reason   why it was not attached
+// It throws when it can't tell whether the part was saved. If it returns without
+// `added`, nothing was saved and the part can safely be ordered the plain way.
+async function attachPart(ticketId, lineId, part, settings, known) {
+  const result = { added: false, attached: false, changes: [], reason: '' };
+  let before;
+  let body;
   try {
-    if (!lineId || !order) throw new RepairDeskError('unknown', 'The new part could not be found on the ticket.');
-    const before = await client.ticketDetail(ticketId);
-    const had = countAttached(before, lineId, order.name);
-    if (had === null) throw new RepairDeskError('unknown', 'The repair could not be read.');
-    let problem = '';
-    const body = attachBody(before, lineId, order, part.quantity);
-    result.unchecked = true; // Until the ticket has been read again.
-    let unanswered = false;
-    await client.updateTicket(body).catch((error) => {
-      problem = error.message;
-      unanswered = error.code === 'down'; // It could still go through later.
-    });
-    // Compare even after an error, because the ticket may have changed anyway.
-    const after = await client.ticketDetail(ticketId);
-    result.attached = countAttached(after, lineId, order.name) > had;
-    result.changes = ticketChanges(before, after, lineId, order.name);
-    const copies = (await client.recentSpecialOrders()).filter((o) => o.id > order.id && Number(o.ticket_id) === Number(ticketId) && o.name === order.name);
-    if (copies.length) result.changes.push('The special order was made twice');
-    result.unchecked = unanswered;
-    if (!result.attached) result.problem = problem;
+    const [v2, suppliers] = await Promise.all([client.ticket(ticketId), client.suppliers().catch(() => [])]);
+    // Read last, because its totals are sent back and must be fresh.
+    before = await client.ticketDetail(ticketId);
+    result.reason = attachProblem(before, v2, lineId) ?? '';
+    if (result.reason) return result;
+    const supplier = suppliers.find((s) => Number(s.id) === Number(settings.suppliers[part.site]));
+    body = attachBody(before, v2, lineId, part, { supplier, staffName: settings.staffName });
   } catch (error) {
-    result.problem = error instanceof RepairDeskError ? error.message : 'Something went wrong in the extension.';
-    if (!(error instanceof RepairDeskError)) console.error(error);
+    if (!(error instanceof RepairDeskError)) throw error;
+    return { ...result, reason: error.message };
   }
-  // Never let it touch a second ticket after it changed something it shouldn't, or
-  // may have.
-  if (result.changes.length || result.unchecked) await api.storage.local.set({ settings: { ...(await getSettings()), attachParts: false } });
+
+  let unanswered = false;
+  await client.updateTicket(ticketId, body).catch((error) => {
+    result.reason = error.code === 'down' ? 'RepairDesk ran into an error.' : error.message;
+    unanswered = error.code === 'down' && error.status !== 500; // It could still go through later.
+  });
+
+  // "Saved" doesn't mean the part was, and an error doesn't mean nothing was.
+  let after;
+  let orders;
+  try {
+    [after, orders] = await Promise.all([client.ticketDetail(ticketId), client.recentSpecialOrders()]);
+  } catch {
+    throw new RepairDeskError('unknown', 'RepairDesk stopped answering, so the part may or may not have been added. Check the ticket before trying again.');
+  }
+  const added = newlyAttached(before, after, lineId, part.name);
+  result.attached = Boolean(added);
+  result.added = result.attached || Boolean(findDuplicate(orders.filter((o) => !known.has(o.id)), ticketId, part));
+  result.changes = ticketChanges(before, after, added);
+  // Never let it touch a second ticket after it changed something it shouldn't.
+  if (result.changes.length) await api.storage.local.set({ settings: { ...(await getSettings()), attach: false } });
+  if (unanswered && !result.added) {
+    const changed = result.changes.length ? ` It also changed: ${result.changes.join('; ')}.` : '';
+    throw new RepairDeskError('unknown', `RepairDesk did not answer in time and the part is not on the ticket yet. It may still appear, so check the ticket before trying again.${changed}`);
+  }
+  if (!result.attached && !result.reason) result.reason = 'RepairDesk did not attach it.';
   return result;
 }
 
@@ -125,11 +135,13 @@ const handlers = {
       const existing = findDuplicate(before, ticketId, part);
       if (existing) return { duplicate: true, name: existing.name };
     }
-    const options = { supplierId: settings.suppliers[part.site], staffName: settings.staffName, lineId };
+    const attach = settings.attach ? await attachPart(ticketId, lineId, part, settings, known) : null;
+    const options = { supplierId: settings.suppliers[part.site], staffName: settings.staffName };
     let withoutCost = false;
     let refusal = '';
-    if (!part.cost) await addPart(ticketId, part, options, known);
-    else {
+    // Once attachPart has ordered it, a second request would order it twice.
+    if (!attach?.added && !part.cost) await addPart(ticketId, part, options, known);
+    if (!attach?.added && part.cost) {
       const like = before.length ? await client.stockRecord(before[0].product_id).catch(() => null) : null;
       try {
         await addPart(ticketId, part, { ...options, withCost: true, like }, known);
@@ -146,7 +158,6 @@ const handlers = {
     const orders = await client.recentSpecialOrders().catch(() => null);
     const saved = orders && findDuplicate(orders.filter((o) => !known.has(o.id)), ticketId, part);
     const costSaved = saved ? Math.abs(Number(saved.cost_price) - part.cost) < 0.005 : null;
-    const attach = settings.attachParts ? await attachPart(ticketId, lineId, part, saved) : null;
     return { added: true, costSaved: withoutCost ? false : costSaved, refusal, attach };
   },
 
@@ -184,8 +195,8 @@ const handlers = {
   },
 
   async saveSettings({ settings }) {
-    const { openStatuses, suppliers, staffName, address, currency, attachParts } = settings;
-    await api.storage.local.set({ settings: { openStatuses, suppliers, staffName, address, currency, attachParts } });
+    const { openStatuses, suppliers, staffName, address, currency, attach } = settings;
+    await api.storage.local.set({ settings: { openStatuses, suppliers, staffName, address, currency, attach } });
     cache = null;
   },
 
