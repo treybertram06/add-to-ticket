@@ -18,7 +18,6 @@ const text = (v) => String(v ?? '').trim();
 const same = (a, b) => text(a).toLowerCase() === text(b).toLowerCase();
 
 const money = (summary, key) => Number(summary[`${key}_without_symbol`] ?? NaN);
-const paid = (invoice) => Number(invoice?.amount_paid) > 0 || invoice?.payments?.length > 0;
 
 // Why this repair can't take the part safely, or null when it can. `v1` and `v2` are
 // the same ticket from both versions of the API; neither has everything.
@@ -29,8 +28,11 @@ export function attachProblem(v1, v2, lineId) {
   if (Number(line.item_type) !== REPAIR) return 'That line of the ticket is not a repair.';
   if (!Array.isArray(line.parts)) return 'RepairDesk did not list the parts on the repair.';
   if ((line.custom_fields ?? []).some((f) => text(f?.value))) return 'The repair has custom fields filled in.';
+  if (text(line.network?.name)) return 'The repair has a network filled in.'; // The update may clear it.
+  // An invoice that still has money owing is fine. The other two are untested.
   const { invoice, deposit_invoice: deposit } = v1.summary;
-  if (invoice?.isInvoice || deposit?.isLinked || paid(invoice) || paid(deposit)) return 'The ticket already has an invoice, deposit or payment.';
+  if (deposit?.isLinked || deposit?.payments?.length) return 'The ticket has a deposit.';
+  if ((invoice?.isInvoice || invoice?.payments?.length) && !(Number(invoice.amount_due) > 0)) return 'The invoice is already paid in full.';
   if (v1.devices.some((d) => Number(d.tax_inclusive))) return 'The ticket has prices with tax included.';
   const [subtotal, discount, tax, total] = ['subtotal', 'discount', 'total_tax', 'total'].map((k) => money(v1.summary, k));
   // The totals are sent back, so they have to be understood first.
@@ -111,6 +113,7 @@ export function newlyAttached(before, after, lineId, name) {
 }
 
 const SUMMARY = { Subtotal: 'subtotal', Discount: 'discount', Tax: 'total_tax', Total: 'total' };
+const billing = (invoice) => (invoice ? JSON.stringify([invoice.id, invoice.amount_due, invoice.amount_paid, invoice.payments]) : '');
 const LINE = {
   name: (d) => d.name,
   repairs: (d) => (d.repairProdItems ?? []).map((r) => r.id).join(','),
@@ -124,6 +127,7 @@ const LINE = {
   quantity: (d) => d.quantity,
   'due date': (d) => d.due_on,
   technician: (d) => d.assigned_to?.fullname,
+  network: (d) => d.network?.name,
   IMEI: (d) => d.imei,
   serial: (d) => d.serial,
   passcode: (d) => d.security_code,
@@ -144,6 +148,8 @@ export function ticketChanges(before, after, added) {
     if (!same(a, b)) changes.push(`${label} was ${text(a) || 'empty'}, now ${text(b) || 'empty'}`);
   };
   for (const [label, key] of Object.entries(SUMMARY)) compare(label, before.summary[key], after.summary[key]);
+  if (billing(before.summary.invoice) !== billing(after.summary.invoice)) changes.push('The invoice or its payments');
+  if (billing(before.summary.deposit_invoice) !== billing(after.summary.deposit_invoice)) changes.push('The deposit');
   compare('Number of repairs', before.devices.length, after.devices.length);
   for (const old of before.devices) {
     const now = lineOf(after, old.id);

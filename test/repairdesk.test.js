@@ -186,9 +186,13 @@ test('leaves tickets alone that it does not understand', () => {
   };
   assert.match(problem(() => {}, 999), /not be found/);
   assert.match(problem((v1) => { v1.devices[0].item_type = 0; }), /not a repair/);
-  assert.match(problem((v1) => { v1.summary.invoice.isInvoice = true; }), /invoice/);
+  const invoiced = (due) => (v1) => { v1.summary.invoice = { isInvoice: true, id: 5, amount_due: due, amount_paid: '20.00', payments: [{ id: 1 }] }; };
+  assert.equal(problem(invoiced('1255.60')), '');
+  assert.match(problem(invoiced('0.00')), /paid in full/);
+  assert.match(problem(invoiced('')), /paid in full/);
+  assert.match(problem((v1) => { v1.devices[0].network = { name: 'Rogers' }; }), /network/);
+  assert.equal(problem((v1) => { v1.devices[0].network = { name: '' }; }), '');
   assert.match(problem((v1) => { v1.summary.deposit_invoice.isLinked = true; }), /deposit/);
-  assert.match(problem((v1) => { v1.summary.invoice.amount_paid = '20.00'; }), /payment/);
   assert.match(problem((v1) => { v1.devices[1].tax_inclusive = 1; }), /tax included/);
   assert.match(problem((v1) => { v1.summary.total_without_symbol = '1200.00'; }), /add up/);
   assert.match(problem((v1) => { delete v1.summary.total_without_symbol; }), /add up/);
@@ -208,11 +212,13 @@ test('finds the attached part and notices anything else that changed', () => {
   assert.deepEqual(ticketChanges(before, after, added), []);
 
   after.summary.total = '$0.00';
+  after.summary.invoice.amount_paid = '5.00';
   after.devices[0].price = '0.00';
   after.devices[0].repairProdItems = [];
   after.devices[1].parts.shift();
   assert.deepEqual(ticketChanges(before, after, added), [
     'Total was $1,275.60, now $0.00',
+    'The invoice or its payments',
     'Battery: repairs was 900, now empty',
     'Battery: price was 130.00, now 0.00',
     'Screen: other parts was Glue x1 Used, now empty',
