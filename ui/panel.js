@@ -167,6 +167,7 @@ document.addEventListener('keydown', (event) => {
 });
 
 async function start() {
+  say(''); // Clear an old token error after reconnecting.
   const status = await ask('status');
   settings = status.settings;
   if (!status.connected) return show('setup');
