@@ -6,7 +6,7 @@ It suggests open tickets that match the listing. You can also search by customer
 
 This project is not made or endorsed by RepairDesk, Amazon or AliExpress.
 
-**Status:** early. It works on a live RepairDesk store with Amazon. AliExpress has only been tested on a sample page. Try it on a test ticket first.
+**Status:** early. It works on a live RepairDesk store with Amazon and AliExpress. Try it on a test ticket first.
 
 ## Install
 
@@ -49,6 +49,7 @@ npm run lint
 | File | Job |
 | --- | --- |
 | `src/readers.js` | Reads listings. Fix this when a shop changes its pages. |
+| `src/aliexpress-page.js` | Finds the id of the chosen colour on AliExpress |
 | `src/money.js` | Reads prices and currencies |
 | `src/match.js` | Ranks tickets against a listing |
 | `src/part.js` | Builds the request and spots duplicates |

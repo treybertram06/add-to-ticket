@@ -61,6 +61,17 @@
     },
   };
 
+  // The id of the chosen colour and size, from aliexpress-page.js. The page could
+  // put anything there, so only digits are accepted.
+  function chosenSku(doc) {
+    const { dataset } = doc.documentElement;
+    delete dataset.addToTicketSku;
+    doc.dispatchEvent(new doc.defaultView.Event('add-to-ticket:sku'));
+    const id = dataset.addToTicketSku;
+    delete dataset.addToTicketSku;
+    return /^\d{6,20}$/.test(id) ? id : null;
+  }
+
   const aliexpress = {
     id: 'aliexpress',
     matches: (url) => /(^|\.)aliexpress\.(com|us)$/.test(url.hostname) && /\/item\/(?:[^/]+\/)?\d+\.html/.test(url.pathname),
@@ -78,10 +89,13 @@
         const label = value || chosen?.getAttribute('title') || chosen?.querySelector('img')?.alt || text(chosen);
         if (label) options.push({ name: name.trim(), value: label.trim() });
       }
+      // AliExpress doesn't document this. ?sku_id= alone opens the default colour.
+      const sku = chosenSku(doc);
+      const preselect = sku ? `?pdp_ext_f=${encodeURIComponent(JSON.stringify({ sku_id: sku }))}` : '';
       return {
         site: 'aliexpress',
         title,
-        link: `${url.origin}/item/${id}.html`,
+        link: `${url.origin}/item/${id}.html${preselect}`,
         price: priceIn(text(price)),
         options,
         quantity: quantity(doc.querySelector('[class*="quantity"] input, .product-quantity input')?.value),

@@ -85,7 +85,7 @@ export function productKey(link) {
 }
 
 // Staff can pick another colour or size on the page while the panel is open.
-export const sameListing = (a, b) => a.link === b.link && JSON.stringify(a.options) === JSON.stringify(b.options);
+export const sameListing = (a, b) => productKey(a.link) === productKey(b.link) && JSON.stringify(a.options) === JSON.stringify(b.options);
 
 const sameText = (a, b) => (a ?? '').trim().toLowerCase() === (b ?? '').trim().toLowerCase();
 

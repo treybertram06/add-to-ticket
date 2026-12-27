@@ -26,6 +26,28 @@ test('reads an AliExpress listing', () => {
   assert.deepEqual(part.options, [{ name: 'Color', value: 'With Frame Black' }]);
 });
 
+test('links to the chosen AliExpress colour', () => {
+  const html = readFileSync(new URL('./pages/aliexpress.html', import.meta.url), 'utf8');
+  const url = 'https://www.aliexpress.com/item/1005006001.html';
+  const linkWith = (skuPaths, extra = '') => {
+    const { window } = new JSDOM(html + extra, { runScripts: 'outside-only' });
+    window._d_c_ = { lifeCycleEventList: [{}, { data: { SKU: { skuPaths } } }] };
+    window.eval(readFileSync(new URL('../src/aliexpress-page.js', import.meta.url), 'utf8'));
+    const { link } = read(window.document, url);
+    assert.equal(window.document.documentElement.dataset.addToTicketSku, undefined);
+    return link;
+  };
+  const paths = [{ path: '14:10', skuIdStr: '12000038289584451' }, { path: '14:94', skuIdStr: '12000038289584459' }];
+  assert.equal(linkWith(paths), `${url}?pdp_ext_f=%7B%22sku_id%22%3A%2212000038289584459%22%7D`);
+  assert.equal(linkWith([{ path: '14:94', skuIdStr: '1"&evil' }]), url);
+  assert.equal(linkWith([{ path: '14:10', skuIdStr: '12000038289584451' }]), url);
+  assert.equal(linkWith(undefined), url);
+  // With a second row, both choices have to match, in any order.
+  const size = '<div data-sku-col="5-200" class="sku-item--text--x sku-item--selected--x">L</div>';
+  assert.equal(linkWith(paths, size), url);
+  assert.match(linkWith([...paths, { path: '5:200;14:94', skuIdStr: '12000038289584470' }], size), /12000038289584470/);
+});
+
 test('leaves blanks when a page has changed', () => {
   const part = read(new JSDOM('<p>redesign</p>').window.document, 'https://www.amazon.com/dp/B0PARENT12');
   assert.deepEqual([part.title, part.price, part.options, part.quantity], ['', '', [], 1]);
