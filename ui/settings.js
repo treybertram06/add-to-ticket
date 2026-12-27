@@ -1,4 +1,5 @@
 import { api } from '../src/platform.js';
+import { CURRENCIES } from '../src/money.js';
 
 const $ = (id) => document.getElementById(id);
 const SITES = ['amazon', 'aliexpress'];
@@ -42,6 +43,8 @@ function fill(lists, settings) {
     );
     $(`supplier-${site}`).value = String(saved ?? guess);
   }
+  $('currency').replaceChildren(...CURRENCIES.map((c) => new Option(c, c)));
+  $('currency').value = settings.currency;
   $('staff').value = settings.staffName;
   $('address').value = settings.address;
   $('shop').hidden = false;
@@ -50,6 +53,7 @@ function fill(lists, settings) {
 const readForm = () => ({
   openStatuses: [...$('statuses').querySelectorAll('input:checked')].map((b) => b.value),
   suppliers: Object.fromEntries(SITES.map((s) => [s, $(`supplier-${s}`).value])),
+  currency: $('currency').value,
   staffName: $('staff').value.trim(),
   address: $('address').value.trim(),
 });

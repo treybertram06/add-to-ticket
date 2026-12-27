@@ -32,7 +32,7 @@ Never put a token in a file in this folder. The extension needs RepairDesk's v2 
 
 ## What gets saved
 
-Each part is a special order with a name, quantity, link and supplier. The option, price and your name (if you set one) go in the order note. The price is not saved as a cost yet.
+Each part is a special order with a name, quantity, link and supplier. The price goes in **Unit Cost** when the listing uses your shop's currency, and the panel asks for the cost when it doesn't. **Retail Price** stays 0, so the ticket total does not change. The option and your name (if you set one) go in the order note.
 
 ## Develop
 
@@ -47,6 +47,7 @@ npm run lint
 | File | Job |
 | --- | --- |
 | `src/readers.js` | Reads listings. Fix this when a shop changes its pages. |
+| `src/money.js` | Reads prices and currencies |
 | `src/match.js` | Ranks tickets against a listing |
 | `src/repairdesk.js` | Calls the RepairDesk API |
 | `src/background.js` | Holds the token and answers the panel |

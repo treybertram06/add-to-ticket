@@ -95,6 +95,7 @@ export function createClient({ getToken, fetch = globalThis.fetch.bind(globalThi
     listTickets,
     recentSpecialOrders: async () =>
       (await call('GET', '/v2/inventory/special-orders', { query: { sort_column: 'id', sort_order: 'DESC', pagesize: 100 } })).records,
+    stockRecord: async (productId) => (await call('GET', `/v2/inventory/products/${Number(productId)}`)).stock,
     addSpecialPart: (ticketId, body) => call('POST', `/v2/tickets/${Number(ticketId)}/special-parts`, { body }),
   };
 }

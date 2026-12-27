@@ -23,9 +23,10 @@
     <section id="part">
       <div><label for="name">Part name</label><input id="name" required maxlength="255" autocomplete="off"></div>
       <div class="row">
-        <div><label for="price">Price each</label><input id="price" autocomplete="off"></div>
+        <div><label for="cost">Unit cost</label><input id="cost" type="number" min="0" step="0.01" inputmode="decimal" autocomplete="off"></div>
         <div class="qty"><label for="quantity">Quantity</label><input id="quantity" type="number" min="1" max="999" required></div>
       </div>
+      <p id="listed" class="quiet" hidden></p>
       <p id="option" class="quiet"></p>
     </section>
 
@@ -44,6 +45,7 @@
 
   <main id="done" hidden>
     <p class="message" role="status"><strong id="done-text"></strong></p>
+    <p id="cost-note" class="message warn" hidden></p>
     <p>This only records the part. You still need to buy it here.</p>
     <p><a id="done-link" target="_blank" rel="noopener">Open the ticket in RepairDesk</a></p>
     <button id="done-close" class="main" type="button">Done</button>

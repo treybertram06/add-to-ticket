@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createClient } from '../src/repairdesk.js';
 import { findDuplicate, orderNotes, productKey, requestBody, shortTitle, suggestedName } from '../src/part.js';
+import { guessCurrency, readPrice } from '../src/money.js';
 import { remoteQueries, searchLocal } from '../src/tickets.js';
 import { TICKETS } from './tickets.js';
 
@@ -9,7 +10,7 @@ const reply = (status, body) => new Response(JSON.stringify(body), { status });
 const clientWith = (fetch) => createClient({ getToken: async () => 'secret', fetch });
 const part = {
   site: 'amazon', name: 'iPhone 13 battery', title: 'iPhone 13 battery', link: 'https://www.amazon.ca/dp/B0ABCDEFGH',
-  price: 'CAD $24.99', quantity: 2, options: [{ name: 'Color', value: 'Black' }],
+  price: 'CAD $24.99', cost: 24.99, quantity: 2, options: [{ name: 'Color Name', value: 'Black' }],
 };
 
 test('sends the documented special part request', async () => {
@@ -28,7 +29,7 @@ test('sends the documented special part request', async () => {
     specialPart: {
       required_qty: 2,
       order_link: 'https://www.amazon.ca/dp/B0ABCDEFGH',
-      order_notes: 'Color: Black\nPrice: CAD $24.99 each\nAdded by Sam',
+      order_notes: 'Color: Black | Unit cost: 24.99 | Added by Sam',
     },
   });
 });
@@ -106,4 +107,28 @@ test('works out statuses from tickets when the older API refuses', async () => {
     { name: 'Waiting for Parts', type: 'Open' },
     { name: 'Repaired & Collected', type: 'Closed' },
   ]);
+});
+
+test('sends the unit cost with the full stock record the API asks for', () => {
+  const body = requestBody(part, { withCost: true, like: { tax_class: 5, tax_class_2: null, valuation_method: 2, stock_warning: null } });
+  const required = ['minimum_price', 'retail_price', 'cost_price', 'sale_price', 'in_stock', 'tax_class', 'tax_class_2', 'stock_warning',
+    'reorder_level', 'valuation_method', 'inv_adj_create_id', 'average_job_time', 'required_qty', 'is_line_commission', 'tax_code_avalara', 'notes'];
+  assert.deepEqual(Object.keys(body.invIdx).sort(), required.sort());
+  assert.deepEqual([body.invIdx.cost_price, body.invIdx.retail_price, body.invIdx.tax_class, body.invIdx.tax_class_2], [24.99, 0, 5, 0]);
+  assert.equal(body.specialPart.order_notes, 'Color: Black');
+  assert.equal(requestBody({ ...part, cost: 0, foreignPrice: 'US $9.00' }, { withCost: true }).invIdx, undefined);
+  assert.equal(orderNotes({ ...part, foreignPrice: 'US $9.00' }, { costSaved: true }), 'Color: Black | Listed at US $9.00');
+});
+
+test('reads prices in the ways shops write them', () => {
+  const read = (s) => { const p = readPrice(s); return p && [p.amount, p.currency]; };
+  assert.deepEqual(read('CAD $21.35'), [21.35, 'CAD']);
+  assert.deepEqual(read('C$1,185.40'), [1185.4, 'CAD']);
+  assert.deepEqual(read('US $9'), [9, 'USD']);
+  assert.deepEqual(read('1.234,56 €'), [1234.56, 'EUR']);
+  assert.deepEqual(read('£1,250'), [1250, 'GBP']);
+  assert.deepEqual(read('AU$5.5'), [5.5, 'AUD']);
+  assert.equal(readPrice(''), null);
+  assert.equal(guessCurrency('America/Vancouver'), 'CAD');
+  assert.equal(guessCurrency('America/Chicago'), 'USD');
 });

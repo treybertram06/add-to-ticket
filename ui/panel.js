@@ -1,4 +1,5 @@
 import { api } from '../src/platform.js';
+import { readPrice } from '../src/money.js';
 import { suggestedName } from '../src/part.js';
 
 const $ = (id) => document.getElementById(id);
@@ -14,6 +15,7 @@ const givenTab = Number(new URLSearchParams(location.search).get('tab')) || null
 
 let part;
 let settings;
+let foreign = false; // The listing's price is in another currency.
 let chosen = null;
 let latest = 0;
 let confirmDuplicate = false;
@@ -118,7 +120,7 @@ $('form').addEventListener('submit', async (event) => {
   event.preventDefault();
   if (!chosen || $('add').disabled) return;
   const ticket = chosen;
-  const edited = { ...part, name: $('name').value.trim(), price: $('price').value.trim(), quantity: Number($('quantity').value) };
+  const edited = { ...part, name: $('name').value.trim(), cost: Number($('cost').value) || 0, foreignPrice: foreign ? part.price : '', quantity: Number($('quantity').value) };
   if (!edited.name) return $('name').focus();
   say('');
   $('add').disabled = true;
@@ -132,6 +134,12 @@ $('form').addEventListener('submit', async (event) => {
       return;
     }
     $('done-text').textContent = `Added to ${ticket.number} for ${ticket.customer}.`;
+    const costText = `${edited.cost.toFixed(2)} ${settings.currency}`;
+    $('cost-note').textContent =
+      edited.cost && !result.costSaved
+        ? `${result.costSaved === null ? 'The unit cost could not be checked.' : 'RepairDesk did not save the unit cost.'} Open the part in RepairDesk and make sure it says ${costText}. ${result.refusal ?? ''}`.trim()
+        : '';
+    $('cost-note').hidden = !$('cost-note').textContent;
     settings = (await ask('status')).settings; // The address may have been added since.
     const address = ticketAddress(ticket);
     if (address) $('done-link').href = address;
@@ -163,7 +171,12 @@ async function start() {
   settings = status.settings;
   if (!status.connected) return show('setup');
   $('name').value = suggestedName(part);
-  $('price').value = part.price;
+  const price = readPrice(part.price);
+  foreign = Boolean(price) && price.currency !== settings.currency;
+  document.querySelector('label[for="cost"]').textContent = `Unit cost (${settings.currency})`;
+  $('cost').value = price && !foreign ? price.amount.toFixed(2) : '';
+  $('listed').textContent = foreign ? `The listing says ${part.price}. Enter the cost in ${settings.currency}.` : '';
+  $('listed').hidden = !foreign;
   $('quantity').value = part.quantity;
   $('option').textContent = part.options.map((o) => (o.name ? `${o.name}: ${o.value}` : o.value)).join(', ');
   $('option').hidden = !part.options.length;

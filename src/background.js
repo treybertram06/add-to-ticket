@@ -5,6 +5,7 @@ import { readToken, saveToken, clearToken } from './vault.js';
 import { createClient, RepairDeskError } from './repairdesk.js';
 import { toTicket, searchLocal, remoteQueries, mergeTickets } from './tickets.js';
 import { rankTickets } from './match.js';
+import { guessCurrency } from './money.js';
 import { requestBody, findDuplicate } from './part.js';
 
 const CACHE_MS = 3 * 60 * 1000;
@@ -15,7 +16,7 @@ let client = createClient({ getToken: readToken });
 let cache = null;
 
 const DEFAULTS = { openStatuses: null, suppliers: {}, staffName: '', address: '' };
-const getSettings = async () => ({ ...DEFAULTS, ...(await api.storage.local.get('settings')).settings });
+const getSettings = async () => ({ ...DEFAULTS, currency: guessCurrency(), ...(await api.storage.local.get('settings')).settings });
 
 // Status names are each shop's own, so go by the type RepairDesk gives them.
 // "Waiting for parts" comes first because that is what this extension is for.
@@ -38,6 +39,26 @@ async function openTickets() {
   return cache;
 }
 
+async function addPart(ticketId, part, options, allowDuplicate) {
+  try {
+    await client.addSpecialPart(ticketId, requestBody(part, options));
+  } catch (error) {
+    if (error.code !== 'down') throw error;
+    // The part may have been saved even though no answer came back.
+    const orders = await client.recentSpecialOrders().catch(() => null);
+    if (!orders) {
+      throw new RepairDeskError('unknown', 'RepairDesk did not answer, so the part may or may not have been added. Check the ticket before trying again.');
+    }
+    if (allowDuplicate) {
+      throw new RepairDeskError('unknown', 'RepairDesk did not answer. Check the ticket before trying again.');
+    }
+    if (!findDuplicate(orders, ticketId, part)) {
+      throw new RepairDeskError('down', 'RepairDesk did not answer and the part was not added. You can try again.');
+    }
+  }
+  return { added: true, costSaved: null, refusal: '' };
+}
+
 const handlers = {
   async status() {
     const settings = await getSettings();
@@ -57,27 +78,30 @@ const handlers = {
 
   async add({ ticketId, part, allowDuplicate }) {
     const settings = await getSettings();
+    const before = allowDuplicate && !part.cost ? [] : await client.recentSpecialOrders();
     if (!allowDuplicate) {
-      const existing = findDuplicate(await client.recentSpecialOrders(), ticketId, part);
+      const existing = findDuplicate(before, ticketId, part);
       if (existing) return { duplicate: true, name: existing.name };
     }
-    const body = requestBody(part, { supplierId: settings.suppliers[part.site], staffName: settings.staffName });
+    const options = { supplierId: settings.suppliers[part.site], staffName: settings.staffName };
+    if (!part.cost) return addPart(ticketId, part, options, allowDuplicate);
+
+    const like = before.length ? await client.stockRecord(before[0].product_id).catch(() => null) : null;
+    let refusal = '';
     try {
-      const saved = await client.addSpecialPart(ticketId, body);
-      return { added: true, itemNumber: saved?.item_no ?? null };
+      await addPart(ticketId, part, { ...options, withCost: true, like }, allowDuplicate);
     } catch (error) {
-      if (error.code !== 'down') throw error;
-      // The part may have been saved even though no answer came back.
-      const orders = await client.recentSpecialOrders().catch(() => null);
-      if (!orders) {
-        throw new RepairDeskError('unknown', 'RepairDesk did not answer, so the part may or may not have been added. Check the ticket before trying again.');
-      }
-      if (!allowDuplicate && findDuplicate(orders, ticketId, part)) return { added: true, itemNumber: null };
-      if (allowDuplicate) {
-        throw new RepairDeskError('unknown', 'RepairDesk did not answer. Check the ticket before trying again.');
-      }
-      throw new RepairDeskError('down', 'RepairDesk did not answer and the part was not added. You can try again.');
+      // Either way nothing was saved, and the cost may be why, so try without it.
+      if (!['rejected', 'down'].includes(error.code)) throw error;
+      refusal = error.message;
+      await addPart(ticketId, part, options, allowDuplicate);
     }
+    // Look at what was really saved instead of trusting the answer.
+    const known = new Set(before.map((o) => o.id));
+    const orders = await client.recentSpecialOrders().catch(() => null);
+    const saved = orders && findDuplicate(orders.filter((o) => !known.has(o.id)), ticketId, part);
+    const costSaved = saved ? Math.abs(Number(saved.cost_price) - part.cost) < 0.005 : null;
+    return { added: true, costSaved: refusal ? false : costSaved, refusal };
   },
 
   // Saving and checking are separate, so a token can be checked again later
@@ -114,8 +138,8 @@ const handlers = {
   },
 
   async saveSettings({ settings }) {
-    const { openStatuses, suppliers, staffName, address } = settings;
-    await api.storage.local.set({ settings: { openStatuses, suppliers, staffName, address } });
+    const { openStatuses, suppliers, staffName, address, currency } = settings;
+    await api.storage.local.set({ settings: { openStatuses, suppliers, staffName, address, currency } });
     cache = null;
   },
 
