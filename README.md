@@ -12,8 +12,11 @@ This project is not made or endorsed by RepairDesk, Amazon or AliExpress.
 
 **Chrome** (121 or later)
 
-1. Open `chrome://extensions` and turn on **Developer mode**.
-2. Click **Load unpacked** and choose this folder.
+1. On this page, click **Code > Download ZIP**. Unzip it somewhere it can stay, because Chrome runs it from that folder.
+2. Open `chrome://extensions` and turn on **Developer mode**.
+3. Click **Load unpacked** and choose the folder that holds `manifest.json`.
+
+To update, download the ZIP again, replace the files in the same folder and click reload on the extension's card.
 
 **Firefox** (140 or later)
 
@@ -44,7 +47,10 @@ There is no build step. After changing a file, click reload on the extension's c
 npm install
 npm test
 npm run lint
+npm run package
 ```
+
+`npm run package` makes the ZIP to upload to Mozilla for signing. To release a version for Firefox, raise the version in `manifest.json` and `package.json`, upload the ZIP at addons.mozilla.org under **On your own**, and attach the signed file to a GitHub release. Then add the version to `updates.json`, which is where installed copies look for updates.
 
 | File | Job |
 | --- | --- |
