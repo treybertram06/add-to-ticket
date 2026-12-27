@@ -96,7 +96,10 @@ const handlers = {
       await client.suppliers();
     } catch (error) {
       const length = (await readToken())?.length;
-      if (error.code === 'bad_token' && length !== TOKEN_LENGTH) {
+      if (error.code === 'bad_token' && length === TOKEN_LENGTH) {
+        error.message =
+          'RepairDesk does not recognize this token. If you typed it or copied it from a picture, one wrong character is enough. Copy it straight from RepairDesk.';
+      } else if (error.code === 'bad_token') {
         error.message =
           `RepairDesk did not accept this token. It has ${length} characters, and API tokens have ${TOKEN_LENGTH}. ` +
           'It may be cut short, or it may be the older API key from the same RepairDesk page. Use Generate API Token and copy the whole token.';
