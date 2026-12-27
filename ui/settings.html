@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width">
+  <title>Add to ticket settings</title>
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="settings.css">
+</head>
+<body>
+  <main>
+    <h1>Add to ticket settings</h1>
+
+    <section>
+      <h2>RepairDesk connection</h2>
+      <p id="connected" class="message" hidden>This browser is connected to RepairDesk.</p>
+      <form id="token-form">
+        <ol id="steps">
+          <li>In RepairDesk, open Settings, then Store, then API Access, then API Tokens.</li>
+          <li>Create a token just for this extension. Allow only Tickets: Update and Inventory: View.</li>
+          <li>Copy the token and paste it here.</li>
+        </ol>
+        <label for="token">API token</label>
+        <div class="row">
+          <input id="token" type="password" required autocomplete="off" spellcheck="false">
+          <button class="main" type="submit">Connect</button>
+        </div>
+        <p id="token-message" class="message" role="alert" hidden></p>
+      </form>
+      <p class="quiet">The token is encrypted and stays in this browser. It is only ever sent to RepairDesk. Anyone who can use this browser can add parts with it.</p>
+      <button id="disconnect" class="link" type="button" hidden>Disconnect this browser</button>
+    </section>
+
+    <form id="shop" hidden>
+      <section>
+        <h2>Tickets to suggest</h2>
+        <fieldset id="statuses"><legend>Suggest tickets with these statuses</legend></fieldset>
+      </section>
+      <section>
+        <h2>Suppliers</h2>
+        <p class="quiet">Choose the RepairDesk supplier for each site. If one is missing, add it in RepairDesk and reload this page.</p>
+        <div><label for="supplier-amazon">Amazon</label><select id="supplier-amazon"></select></div>
+        <div><label for="supplier-aliexpress">AliExpress</label><select id="supplier-aliexpress"></select></div>
+      </section>
+      <section>
+        <h2>Optional</h2>
+        <div><label for="staff">Your name</label><input id="staff" maxlength="60" autocomplete="off"><p class="quiet">Saved in the order note, so others can see who added the part.</p></div>
+        <div><label for="address">Your RepairDesk address</label><input id="address" placeholder="yourshop.repairdesk.co" autocomplete="off"><p class="quiet">Lets the extension link to the ticket after adding a part.</p></div>
+      </section>
+      <button class="main" type="submit">Save</button>
+      <p id="saved" class="message" role="status" hidden></p>
+    </form>
+  </main>
+  <script type="module" src="settings.js"></script>
+</body>
+</html>

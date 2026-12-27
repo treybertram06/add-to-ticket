@@ -1,0 +1,24 @@
+:root {
+  --ink: #1a1f1c; --quiet: #55605a; --line: #d5dbd7; --field: #8a958f; --page: #fff; --soft: #f1f5f2;
+  --main: #14532d; --main-hover: #166534; --bad: #a11a1a; --bad-bg: #fdf0ef; --warn-bg: #fdf6e3;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; font: 14px/1.45 system-ui, sans-serif; color: var(--ink); background: var(--page); }
+h1 { font-size: 17px; margin: 0; }
+h2 { font-size: 15px; margin: 0 0 8px; }
+p { margin: 0; }
+a { color: var(--main); }
+label, legend { display: block; font-weight: 600; margin-bottom: 4px; padding: 0; }
+input, select { width: 100%; font: inherit; color: inherit; background: #fff; border: 1px solid var(--field); border-radius: 6px; padding: 8px 10px; }
+input[type="checkbox"] { width: auto; margin: 0 8px 0 0; }
+button { font: inherit; cursor: pointer; border-radius: 6px; padding: 9px 14px; border: 1px solid var(--field); background: #fff; color: inherit; }
+button.main { background: var(--main); border-color: var(--main); color: #fff; font-weight: 600; }
+button.main:hover { background: var(--main-hover); }
+button:disabled { opacity: .55; cursor: default; }
+button.link { border: 0; background: none; color: var(--main); padding: 4px; text-decoration: underline; }
+:focus-visible { outline: 3px solid #4ade80; outline-offset: 1px; }
+.quiet { color: var(--quiet); }
+.message { padding: 10px 12px; border-radius: 6px; background: var(--soft); }
+.message.bad { background: var(--bad-bg); color: var(--bad); }
+.message.warn { background: var(--warn-bg); }

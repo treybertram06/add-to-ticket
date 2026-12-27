@@ -1,0 +1,153 @@
+// The only part that holds the token and talks to RepairDesk. Pages and the
+// scripts running in them can't reach it; see `trusted`.
+import { api } from './platform.js';
+import { readToken, saveToken, clearToken } from './vault.js';
+import { createClient, RepairDeskError } from './repairdesk.js';
+import { toTicket, searchLocal, remoteQueries, mergeTickets } from './tickets.js';
+import { rankTickets } from './match.js';
+import { requestBody, findDuplicate } from './part.js';
+
+const CACHE_MS = 3 * 60 * 1000;
+const FINISHED = /closed|cancel/i;
+
+let client = createClient({ getToken: readToken });
+let cache = null;
+
+const DEFAULTS = { openStatuses: null, suppliers: {}, staffName: '', address: '' };
+const getSettings = async () => ({ ...DEFAULTS, ...(await api.storage.local.get('settings')).settings });
+
+// Status names are each shop's own, so go by the type RepairDesk gives them.
+// "Waiting for parts" comes first because that is what this extension is for.
+function defaultOpenStatuses(statuses) {
+  const open = statuses.filter((s) => !FINISHED.test(s.type ?? '')).map((s) => s.name);
+  const waiting = open.filter((n) => /part/i.test(n));
+  return [...waiting, ...open.filter((n) => !waiting.includes(n))];
+}
+
+async function openStatuses() {
+  const saved = (await getSettings()).openStatuses;
+  return saved?.length ? saved : defaultOpenStatuses(await client.statuses());
+}
+
+async function openTickets() {
+  if (cache && Date.now() - cache.at < CACHE_MS) return cache;
+  const statuses = await openStatuses();
+  const tickets = (await client.listTickets({ 'status[]': statuses }, 4)).map(toTicket);
+  cache = { at: Date.now(), tickets, statuses };
+  return cache;
+}
+
+const handlers = {
+  async status() {
+    const settings = await getSettings();
+    return { connected: Boolean(await readToken()), settings };
+  },
+
+  async suggest({ part }) {
+    const { tickets, statuses } = await openTickets();
+    return rankTickets(tickets, part, { statusOrder: statuses });
+  },
+
+  async search({ query }) {
+    const local = searchLocal((await openTickets()).tickets, query);
+    const remote = await Promise.all(remoteQueries(query).map((q) => client.listTickets({ ...q, pagesize: 20 })));
+    return mergeTickets(local, remote.flat().map(toTicket)).slice(0, 20);
+  },
+
+  async add({ ticketId, part, allowDuplicate }) {
+    const settings = await getSettings();
+    if (!allowDuplicate) {
+      const existing = findDuplicate(await client.recentSpecialOrders(), ticketId, part);
+      if (existing) return { duplicate: true, name: existing.name };
+    }
+    const body = requestBody(part, { supplierId: settings.suppliers[part.site], staffName: settings.staffName });
+    try {
+      const saved = await client.addSpecialPart(ticketId, body);
+      return { added: true, itemNumber: saved?.item_no ?? null };
+    } catch (error) {
+      if (error.code !== 'down') throw error;
+      // The part may have been saved even though no answer came back.
+      const orders = await client.recentSpecialOrders().catch(() => null);
+      if (!orders) {
+        throw new RepairDeskError('unknown', 'RepairDesk did not answer, so the part may or may not have been added. Check the ticket before trying again.');
+      }
+      if (!allowDuplicate && findDuplicate(orders, ticketId, part)) return { added: true, itemNumber: null };
+      if (allowDuplicate) {
+        throw new RepairDeskError('unknown', 'RepairDesk did not answer. Check the ticket before trying again.');
+      }
+      throw new RepairDeskError('down', 'RepairDesk did not answer and the part was not added. You can try again.');
+    }
+  },
+
+  // Tries a new token before keeping it, so a bad paste never replaces a good one.
+  async connect({ token }) {
+    const value = String(token ?? '').trim();
+    if (!value || /\s/.test(value)) throw new RepairDeskError('bad_token', 'That does not look like a token. Paste it with no spaces.');
+    const trial = createClient({ getToken: async () => value });
+    const statuses = await trial.statuses();
+    await trial.listTickets({ pagesize: 1 });
+    const suppliers = await trial.suppliers();
+    await saveToken(value);
+    cache = null;
+    return { statuses, suppliers, openStatuses: defaultOpenStatuses(statuses) };
+  },
+
+  async lists() {
+    const [statuses, suppliers] = await Promise.all([client.statuses(), client.suppliers()]);
+    return { statuses, suppliers, openStatuses: await openStatuses() };
+  },
+
+  async saveSettings({ settings }) {
+    const { openStatuses, suppliers, staffName, address } = settings;
+    await api.storage.local.set({ settings: { openStatuses, suppliers, staffName, address } });
+    cache = null;
+  },
+
+  async disconnect() {
+    await clearToken();
+    cache = null;
+  },
+
+  readPart: ({ tab }, sender) => api.tabs.sendMessage(tab ?? sender.tab.id, { type: 'readPart' }),
+
+  closePanel: (_, sender) => api.tabs.sendMessage(sender.tab.id, { type: 'closePanel' }),
+
+  openSettings: () => api.runtime.openOptionsPage(),
+};
+
+// Only this extension's own pages may ask for tickets or add parts. A script
+// running in a shopping page has that page's address, so it is turned away.
+const trusted = (sender) => sender.id === api.runtime.id && (sender.url ?? '').startsWith(api.runtime.getURL(''));
+
+api.runtime.onMessage.addListener((message, sender, respond) => {
+  if (message?.type === 'openWindow' && sender.tab) {
+    api.windows.create({ url: api.runtime.getURL(`ui/panel.html?tab=${sender.tab.id}`), type: 'popup', width: 440, height: 720 });
+    return false;
+  }
+  const handler = Object.hasOwn(handlers, message?.type) && handlers[message.type];
+  if (!handler || !trusted(sender)) return false;
+  Promise.resolve()
+    .then(() => handler(message, sender))
+    .then(
+      (data) => respond({ ok: true, data }),
+      (error) =>
+        respond({
+          ok: false,
+          code: error.code ?? 'bug',
+          message: error instanceof RepairDeskError ? error.message : 'Something went wrong in the extension.',
+        }),
+    );
+  return true;
+});
+
+api.action.onClicked.addListener(async (tab) => {
+  try {
+    await api.tabs.sendMessage(tab.id, { type: 'openPanel' });
+  } catch {
+    api.runtime.openOptionsPage(); // Not a shopping page.
+  }
+});
+
+api.runtime.onInstalled.addListener(({ reason }) => {
+  if (reason === 'install') api.runtime.openOptionsPage();
+});

@@ -1,0 +1,14 @@
+{
+  "name": "add-to-ticket",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test test/*.test.js",
+    "lint": "web-ext lint --source-dir . --ignore-files 'test/**' package.json package-lock.json README.md PRIVACY.md 'node_modules/**'"
+  },
+  "devDependencies": {
+    "jsdom": "^26.0.0",
+    "web-ext": "^8.0.0"
+  }
+}

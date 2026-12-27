@@ -1,0 +1,187 @@
+import { api } from '../src/platform.js';
+import { suggestedName } from '../src/part.js';
+
+const $ = (id) => document.getElementById(id);
+const ask = async (type, data) => {
+  const reply = await api.runtime.sendMessage({ type, ...data });
+  if (!reply?.ok) throw Object.assign(new Error(reply?.message ?? 'The extension was updated. Reload this page.'), { code: reply?.code });
+  return reply.data;
+};
+
+// Set when the panel is in a window of its own. In the frame, the background
+// already knows which tab is asking.
+const givenTab = Number(new URLSearchParams(location.search).get('tab')) || null;
+
+let part;
+let settings;
+let chosen = null;
+let latest = 0;
+let confirmDuplicate = false;
+
+function show(id) {
+  for (const s of ['setup', 'form', 'done']) $(s).hidden = s !== id;
+}
+
+function say(text, kind = '') {
+  $('message').textContent = text ?? '';
+  $('message').className = `message ${kind}`;
+  $('message').hidden = !text;
+}
+
+function updateButton() {
+  $('add').disabled = !chosen;
+  $('add').textContent = !chosen ? 'Choose a ticket' : confirmDuplicate ? `Add another to ${chosen.number}` : `Add to ${chosen.number}`;
+}
+
+function node(tag, className, text) {
+  const el = document.createElement(tag);
+  if (className) el.className = className;
+  if (text) el.textContent = text;
+  return el;
+}
+
+const shortDate = (created) => {
+  const d = new Date(created.replace(' ', 'T'));
+  return Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+};
+
+function ticketRow(ticket) {
+  const row = node('label', 'ticket');
+  const radio = node('input');
+  radio.type = 'radio';
+  radio.name = 'ticket';
+  radio.value = ticket.id;
+  radio.checked = chosen?.id === ticket.id;
+  radio.addEventListener('change', () => {
+    chosen = ticket;
+    confirmDuplicate = false;
+    say('');
+    updateButton();
+  });
+  row.append(radio, node('strong', '', `${ticket.number}  ${ticket.customer}`), node('span', 'quiet', shortDate(ticket.created)));
+  for (const line of ticket.lines) {
+    row.append(node('span', 'line', [line.device, line.repair.trim()].filter(Boolean).join(': ')), node('span', 'line quiet', line.status));
+  }
+  return row;
+}
+
+function render(tickets) {
+  if (chosen && !tickets.some((t) => t.id === chosen.id)) chosen = null;
+  $('tickets').querySelectorAll('.ticket').forEach((el) => el.remove());
+  $('tickets').append(...tickets.map(ticketRow));
+  updateButton();
+}
+
+async function load(run, texts) {
+  const turn = ++latest;
+  $('hint').textContent = texts.busy;
+  try {
+    const tickets = await run();
+    if (turn !== latest) return;
+    render(tickets);
+    $('hint').textContent = tickets.length ? texts.some : texts.none;
+  } catch (error) {
+    if (turn !== latest) return;
+    render([]);
+    $('hint').textContent = '';
+    say(error.message, 'bad');
+  }
+}
+
+const suggest = () =>
+  load(() => ask('suggest', { part }), {
+    busy: 'Finding matching tickets…',
+    some: 'Best matches for this part',
+    none: 'No open ticket matches this part. Search for the ticket instead.',
+  });
+
+const search = (query) =>
+  load(() => ask('search', { query }), { busy: 'Searching…', some: 'Search results, newest first', none: 'No tickets found.' });
+
+let typing;
+$('search').addEventListener('input', () => {
+  clearTimeout(typing);
+  say('');
+  const query = $('search').value.trim();
+  typing = setTimeout(() => (query.length >= 2 ? search(query) : suggest()), 400);
+});
+$('search').addEventListener('keydown', (event) => {
+  if (event.key === 'Enter') event.preventDefault();
+});
+
+function ticketAddress(ticket) {
+  const host = settings.address.replace(/^https?:\/\//, '').replace(/\/.*$/, '');
+  return /^[a-z0-9-]+\.repairdesk\.co$/i.test(host) ? `https://${host}/index.php?r=ticket/view&id=${ticket.id}` : null;
+}
+
+$('form').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  if (!chosen || $('add').disabled) return;
+  const ticket = chosen;
+  const edited = { ...part, name: $('name').value.trim(), price: $('price').value.trim(), quantity: Number($('quantity').value) };
+  if (!edited.name) return $('name').focus();
+  say('');
+  $('add').disabled = true;
+  $('add').textContent = 'Adding…';
+  $('tickets').disabled = true;
+  try {
+    const result = await ask('add', { ticketId: ticket.id, part: edited, allowDuplicate: confirmDuplicate });
+    if (result.duplicate) {
+      confirmDuplicate = true;
+      say(`${ticket.number} already has this part: ${result.name}.`, 'warn');
+      return;
+    }
+    $('done-text').textContent = `Added to ${ticket.number} for ${ticket.customer}.`;
+    settings = (await ask('status')).settings; // The address may have been added since.
+    const address = ticketAddress(ticket);
+    if (address) $('done-link').href = address;
+    $('done-link').parentElement.hidden = !address;
+    show('done');
+    $('done-close').focus();
+  } catch (error) {
+    say(error.message, 'bad');
+  } finally {
+    $('tickets').disabled = false;
+    updateButton();
+  }
+});
+
+async function close() {
+  if (givenTab) window.close();
+  else await ask('closePanel');
+}
+$('close').addEventListener('click', close);
+$('done-close').addEventListener('click', close);
+$('settings').addEventListener('click', () => ask('openSettings'));
+$('connect').addEventListener('click', () => ask('openSettings'));
+document.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape') close();
+});
+
+async function start() {
+  const status = await ask('status');
+  settings = status.settings;
+  if (!status.connected) return show('setup');
+  $('name').value = suggestedName(part);
+  $('price').value = part.price;
+  $('quantity').value = part.quantity;
+  $('option').textContent = part.options.map((o) => (o.name ? `${o.name}: ${o.value}` : o.value)).join(', ');
+  $('option').hidden = !part.options.length;
+  show('form');
+  if (!part.title) {
+    say('The part name could not be read from this page. Type it in.', 'warn');
+    $('name').focus();
+  } else $('search').focus();
+  await suggest();
+}
+
+try {
+  part = await ask('readPart', { tab: givenTab });
+  await start();
+} catch (error) {
+  document.body.append(node('p', 'message bad', error.message));
+}
+// Pick up where staff left off once they have connected in the settings tab.
+api.storage.onChanged.addListener((changes) => {
+  if (changes.token && $('done').hidden) start();
+});

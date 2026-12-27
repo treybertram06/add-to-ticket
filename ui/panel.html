@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width">
+  <title>Add to ticket</title>
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="panel.css">
+</head>
+<body>
+  <header>
+    <h1>Add to ticket</h1>
+    <button id="settings" class="link" type="button">Settings</button>
+    <button id="close" class="link" type="button">Close</button>
+  </header>
+
+  <main id="setup" hidden>
+    <p>Connect this browser to your RepairDesk account to start adding parts.</p>
+    <button id="connect" class="main" type="button">Open settings</button>
+  </main>
+
+  <form id="form" hidden>
+    <section id="part">
+      <div><label for="name">Part name</label><input id="name" required maxlength="255" autocomplete="off"></div>
+      <div class="row">
+        <div><label for="price">Price each</label><input id="price" autocomplete="off"></div>
+        <div class="qty"><label for="quantity">Quantity</label><input id="quantity" type="number" min="1" max="999" required></div>
+      </div>
+      <p id="option" class="quiet"></p>
+    </section>
+
+    <section id="pick">
+      <label for="search">Ticket</label>
+      <input id="search" type="search" placeholder="Name, phone, ticket number or device" autocomplete="off">
+      <p id="hint" class="quiet" role="status"></p>
+      <fieldset id="tickets"><legend class="hidden-legend">Choose a ticket</legend></fieldset>
+    </section>
+
+    <footer>
+      <p id="message" class="message" role="alert" hidden></p>
+      <button id="add" class="main" type="submit" disabled>Choose a ticket</button>
+    </footer>
+  </form>
+
+  <main id="done" hidden>
+    <p class="message" role="status"><strong id="done-text"></strong></p>
+    <p>This only records the part. You still need to buy it here.</p>
+    <p><a id="done-link" target="_blank" rel="noopener">Open the ticket in RepairDesk</a></p>
+    <button id="done-close" class="main" type="button">Done</button>
+  </main>
+  <script type="module" src="panel.js"></script>
+</body>
+</html>
