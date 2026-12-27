@@ -111,7 +111,7 @@ test('works out statuses from tickets when the older API refuses', async () => {
 });
 
 test('sends the unit cost with the full stock record the API asks for', () => {
-  const body = requestBody(part, { withCost: true, like: { tax_class: 5, tax_class_2: null, valuation_method: 2, stock_warning: null } });
+  const body = requestBody(part, { withCost: true, taxClass: 5 });
   const required = ['minimum_price', 'retail_price', 'cost_price', 'sale_price', 'in_stock', 'tax_class', 'tax_class_2', 'stock_warning',
     'reorder_level', 'valuation_method', 'inv_adj_create_id', 'average_job_time', 'required_qty', 'is_line_commission', 'tax_code_avalara', 'notes'];
   assert.deepEqual(Object.keys(body.invIdx).sort(), required.sort());

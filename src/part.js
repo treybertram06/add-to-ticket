@@ -34,10 +34,9 @@ export function orderNotes(part, { staffName, costSaved } = {}) {
   return notes.join(' | ');
 }
 
-// RepairDesk takes a cost only as part of a full stock record. `like` is the
-// stock record of an earlier special order, so tax classes match the shop's own.
+// RepairDesk takes a cost only as part of a full stock record.
 // The retail price stays 0: the repair line already holds what the customer pays.
-function stockRecord(part, like) {
+function stockRecord(part, taxClass) {
   return {
     cost_price: part.cost,
     retail_price: 0,
@@ -45,11 +44,11 @@ function stockRecord(part, like) {
     minimum_price: 0,
     in_stock: 0,
     required_qty: part.quantity,
-    tax_class: like?.tax_class ?? 0,
-    tax_class_2: like?.tax_class_2 ?? 0,
-    valuation_method: like?.valuation_method ?? 1,
-    stock_warning: like?.stock_warning ?? 0,
-    reorder_level: like?.reorder_level ?? 0,
+    tax_class: taxClass,
+    tax_class_2: 0,
+    valuation_method: 1,
+    stock_warning: 0,
+    reorder_level: 0,
     inv_adj_create_id: 0,
     average_job_time: 0,
     is_line_commission: false,
@@ -60,7 +59,7 @@ function stockRecord(part, like) {
 
 // Orders the part for the ticket without putting it under Attached Parts. Used when
 // attach.js can't.
-export function requestBody(part, { supplierId, staffName, withCost = false, like } = {}) {
+export function requestBody(part, { supplierId, staffName, withCost = false, taxClass = 0 } = {}) {
   const costSaved = withCost && part.cost > 0;
   const body = {
     name: partName(part.name),
@@ -70,7 +69,7 @@ export function requestBody(part, { supplierId, staffName, withCost = false, lik
       order_notes: orderNotes(part, { staffName, costSaved }),
     },
   };
-  if (costSaved) body.invIdx = stockRecord(part, like);
+  if (costSaved) body.invIdx = stockRecord(part, taxClass);
   if (supplierId) body.vendor = Number(supplierId);
   return body;
 }

@@ -113,14 +113,11 @@ async function attachPart(ticketId, lineId, part, settings, known) {
   return result;
 }
 
-// The stock record of a recent special order that has a tax class. Attached parts
-// have none.
-async function taxExample(orders) {
-  for (const order of orders.slice(0, 8)) {
-    const stock = await client.stockRecord(order.product_id).catch(() => null);
-    if (stock?.tax_class) return stock;
-  }
-  return null;
+// The tax class of the repair, or else of any other repair on the ticket.
+async function ticketTaxClass(ticketId, lineId) {
+  const ticket = await client.ticketDetail(ticketId).catch(() => null);
+  const lines = [...(ticket?.devices ?? [])].sort((a, b) => (Number(b.id) === lineId) - (Number(a.id) === lineId));
+  return lines.map((d) => Number(d.taxclass?.id)).find(Boolean) ?? 0;
 }
 
 const handlers = {
@@ -155,9 +152,9 @@ const handlers = {
     // Once attachPart has ordered it, a second request would order it twice.
     if (!attach?.added && !part.cost) await addPart(ticketId, part, options, known);
     if (!attach?.added && part.cost) {
-      const like = await taxExample(before);
+      const taxClass = await ticketTaxClass(ticketId, lineId);
       try {
-        await addPart(ticketId, part, { ...options, withCost: true, like }, known);
+        await addPart(ticketId, part, { ...options, withCost: true, taxClass }, known);
       } catch (error) {
         // Try again without the cost only after a clear refusal. After a timeout the
         // first request could still go through, and the part would be added twice.
