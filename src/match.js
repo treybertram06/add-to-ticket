@@ -12,6 +12,7 @@ export function clean(text) {
     .replace(/\bpro\s*max\b|\bpromax\b/g, 'promax')
     .replace(/\b(\d{1,2})(st|nd|rd|th)\s+gen(eration)?\b/g, '$1')
     .replace(/\bgen(eration)?\s*(\d{1,2})\b/g, '$2')
+    .replace(/\b(\d{1,2})\.0\b/g, '$1') // "Studio 3.0" is "Studio 3"
     .replace(/\bps\s?([345])\b/g, 'playstation $1')
     .replace(/\s+/g, ' ')
     .trim();
@@ -223,6 +224,42 @@ function deviceScore(device, listing, option) {
   return share === 1 ? { score: 60 } : { score: Math.round(share * 35) };
 }
 
+const isRepairWord = (w) => Object.values(REPAIRS).some((re) => re.test(w));
+
+// Many jobs have no device picked, only a line such as "Beats Studio 3 Headband
+// Replacement". Words the listing shares with such a line count for more when
+// few other open tickets use them. The device itself is scored by deviceScore.
+const COMMON = new Set(
+  'pro max promax mini plus ultra lite air wired wireless accessories top set fits fit data recovery diagnostic water damage clean cleaning service support sale cable flex motherboard logic board housing frame cover case'.split(' ')
+);
+function keywords(raw) {
+  const list = words(raw).filter((w) => !COMMON.has(w));
+  const out = new Set();
+  list.forEach((w, i) => {
+    if (isRepairWord(w)) return;
+    if (/[a-z]/.test(w)) out.add(w);
+    // A number only means something with the word before it: "studio 3".
+    else if (i > 0 && /^[a-z]{2,}$/.test(list[i - 1])) out.add(`${list[i - 1]} ${w}`);
+  });
+  return out;
+}
+
+function keywordScorer(tickets, listingText) {
+  const theirs = keywords(listingText);
+  const lines = new Map();
+  const uses = new Map();
+  for (const line of tickets.flatMap((t) => t.lines)) {
+    const own = keywords(line.repair);
+    lines.set(line, own);
+    for (const w of own) uses.set(w, (uses.get(w) ?? 0) + 1);
+  }
+  const rarity = (w) => Math.max(0, 1 - Math.log(uses.get(w)) / Math.log(lines.size + 2));
+  return (line) => {
+    const shared = [...lines.get(line)].filter((w) => theirs.has(w));
+    return Math.min(70, shared.reduce((sum, w) => sum + 28 * rarity(w), 0));
+  };
+}
+
 const DAY = 864e5;
 
 export function rankTickets(tickets, part, { statusOrder = [], now = Date.now(), limit = 5 } = {}) {
@@ -234,22 +271,25 @@ export function rankTickets(tickets, part, { statusOrder = [], now = Date.now(),
   // When the listing says what it fits, sharing only a repair is not a match.
   const namesDevice = Object.keys(listing.models).length > 0 || listing.codes.size > 0;
 
+  const sharedWords = keywordScorer(tickets, listing.text);
+
   const ranked = [];
   for (const ticket of tickets) {
     let best = null;
     for (const line of ticket.lines) {
-      const device = deviceScore(line.device, listing, option);
+      const device = deviceScore(line.device || line.repair, listing, option);
+      const shared = sharedWords(line);
+      const evidence = device.clash ? device.score : Math.max(device.score, shared);
       const repairs = readRepairs(line.repair);
-      const shared = [...repairs].filter((r) => wanted.has(r));
-      let score = device.score;
-      if (shared.length) score += 25;
+      let score = evidence;
+      if ([...repairs].some((r) => wanted.has(r))) score += 25;
       else if (repairs.size && wanted.size) score -= 10;
       const place = statusOrder.indexOf(line.status);
       if (place === 0) score += 10;
       else if (place > 0) score += 4;
       const age = Math.max(0, (now - Date.parse((ticket.created ?? '').replace(' ', 'T'))) / DAY);
       score += 8 * 0.5 ** ((Number.isFinite(age) ? age : 365) / 30);
-      if (!best || score > best.score) best = { score, skip: Boolean(device.clash) || (namesDevice && device.score <= 0) };
+      if (!best || score > best.score) best = { score, skip: Boolean(device.clash) || (namesDevice && evidence < 15) };
     }
     if (best) ranked.push({ ...ticket, match: best });
   }

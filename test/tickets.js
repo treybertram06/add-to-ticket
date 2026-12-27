@@ -35,6 +35,9 @@ const rows = [
   ['T-1009', '2026-09-09', 'iPhone 16 Pro', 'Aftermarket Back Glass Replacement', 'In Progress'],
   ['T-1008', '2026-09-06', 'iPhone 13 Mini', 'Extended Battery Replacement', 'In Progress'],
   ['T-1007', '2026-09-23', 'Galaxy S25 Ultra', 'Screen replacment , Samsung Back Glass Replacement', 'In Progress'],
+  ['T-1006', '2026-09-20', '', 'Beats Studio 3 Headband Replacement', 'Waiting on Customer'],
+  ['T-1005', '2026-09-18', '', 'JBL Charge 5 charging port', 'In Progress'],
+  ['T-1004', '2026-09-12', '', 'iPhone 12 back glass', 'In Progress'],
 ];
 export const TICKETS = rows.map(([number, date, device, repair, status], i) => ({
   id: 9000 + i,

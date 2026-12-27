@@ -67,3 +67,11 @@ test('nothing is suggested for an unrelated product', () => {
 test('sharing only a repair is not enough when the listing names a device', () => {
   assert.deepEqual(rank('Battery for iPhone 13 Mini').length, 2);
 });
+
+test('matches on shared words when the ticket has no device', () => {
+  const beats = 'Studio 3.0 A1914 Wireless Top Headband Replacement Parts Accessories Headband Repair Kit Also Compatible with Studio 2 Wired/Wireless (B0500/B0501) (Shadow Grey)';
+  assert.deepEqual(rank(beats, 'Ombre Grey'), ['T-1006']);
+  assert.equal(rank('Charging Port Board for JBL Charge 5 Speaker')[0], 'T-1005');
+  assert.equal(rank('Back Glass for iPhone 12 6.1')[0], 'T-1004');
+  assert.ok(!rank('Headband for Sony WH-1000XM4').includes('T-1005'));
+});
