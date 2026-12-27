@@ -34,7 +34,7 @@ Never put a token in a file in this folder. The extension needs RepairDesk's v2 
 
 Each part is a special order with a name, quantity, link and supplier. The price goes in **Unit Cost** when the listing uses your shop's currency, and the panel asks for the cost when it doesn't. **Retail Price** stays 0, so the ticket total does not change. The option and your name (if you set one) go in the order note.
 
-**Attached Parts (beta, off by default).** RepairDesk's API can't attach a special order directly, so this setting updates the whole ticket through its older API. The extension compares the ticket before and after. If anything else changed, it says what and turns the setting off.
+**Attached Parts (switched off in 0.1.9 while it is being fixed).** RepairDesk's API can't attach a special order directly, so this setting updates the whole ticket through its older API. The extension compares the ticket before and after. If anything else changed, it says what and turns the setting off.
 
 ## Develop
 

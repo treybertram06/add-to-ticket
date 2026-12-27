@@ -17,7 +17,14 @@ let client = createClient({ getToken: readToken });
 let cache = null;
 
 const DEFAULTS = { openStatuses: null, suppliers: {}, staffName: '', address: '', attachParts: false };
-const getSettings = async () => ({ ...DEFAULTS, currency: guessCurrency(), ...(await api.storage.local.get('settings')).settings });
+const getSettings = async () => ({
+  ...DEFAULTS,
+  currency: guessCurrency(),
+  ...(await api.storage.local.get('settings')).settings,
+  // Switched off in 0.1.9, also where a shop had it on: RepairDesk deletes every
+  // repair that the update leaves out, and attachBody sends only one.
+  attachParts: false,
+});
 
 // Status names are each shop's own, so go by the type RepairDesk gives them.
 // "Waiting for parts" comes first because that is what this extension is for.
