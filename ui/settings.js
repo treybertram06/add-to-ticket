@@ -6,7 +6,10 @@ const HOSTS = { origins: ['https://api.repairdesk.co/*'] };
 
 async function ask(type, data) {
   const reply = await api.runtime.sendMessage({ type, ...data });
-  if (!reply?.ok) throw new Error(reply?.message ?? 'The extension did not respond. Reload this page.');
+  if (!reply?.ok) {
+    const error = new Error(reply?.message ?? 'The extension did not respond. Reload this page.');
+    throw Object.assign(error, { detail: reply?.detail });
+  }
   return reply.data;
 }
 
@@ -74,7 +77,7 @@ $('token-form').addEventListener('submit', async (event) => {
     await ask('saveSettings', { settings: readForm() });
     say('token-message', 'Connected. Check the choices below, then open a part on Amazon or AliExpress.');
   } catch (error) {
-    say('token-message', error.message, 'bad');
+    say('token-message', error.detail ? `${error.message} (RepairDesk: ${error.detail})` : error.message, 'bad');
   } finally {
     button.disabled = false;
   }

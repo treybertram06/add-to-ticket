@@ -3,11 +3,14 @@
 const BASE = 'https://api.repairdesk.co/api/web';
 
 export class RepairDeskError extends Error {
-  constructor(code, message) {
+  constructor(code, message, detail = '') {
     super(message);
     this.code = code;
+    this.detail = detail; // RepairDesk's own words
   }
 }
+
+const FINISHED_NAME = /repaired|complete|collected|cancel|dispos|unlocked|closed|delivered|picked up/i;
 
 const MESSAGES = {
   no_token: 'Add your RepairDesk token in settings first.',
@@ -17,7 +20,7 @@ const MESSAGES = {
   busy: 'RepairDesk is handling too many requests. Wait a minute and try again.',
   down: 'RepairDesk is not responding. Try again in a moment.',
 };
-const fail = (code, message) => new RepairDeskError(code, message ?? MESSAGES[code]);
+const fail = (code, message, detail) => new RepairDeskError(code, message ?? MESSAGES[code], detail);
 
 function validationMessage(body) {
   const details = Object.values(body?.errors ?? {}).flat().filter(Boolean);
@@ -52,8 +55,9 @@ export function createClient({ getToken, fetch = globalThis.fetch.bind(globalThi
     }
     // v1 always answers HTTP 200 and puts the real status in the body.
     const status = res.ok ? (json?.statusCode ?? res.status) : res.status;
-    if (status === 401) throw fail('bad_token');
-    if (status === 403) throw fail('forbidden');
+    const detail = `${path} answered ${status}: ${json?.data?.message ?? json?.message ?? 'no reason given'}`;
+    if (status === 401) throw fail('bad_token', undefined, detail);
+    if (status === 403) throw fail('forbidden', undefined, detail);
     if (status === 404) throw fail('not_found');
     if (status === 429) throw fail('busy');
     if (status >= 500 || !json) throw fail('down');
@@ -73,8 +77,20 @@ export function createClient({ getToken, fetch = globalThis.fetch.bind(globalThi
     return out;
   }
 
+  // The status list is only in the older v1 API, which may refuse a token that
+  // v2 accepts. Recent tickets then show which statuses the shop uses.
+  async function statuses() {
+    try {
+      return await call('GET', '/v1/statuses');
+    } catch (error) {
+      if (['no_token', 'busy'].includes(error.code)) throw error;
+      const names = new Set((await listTickets({}, 3)).flatMap((t) => t.status_list ?? []).filter(Boolean));
+      return [...names].map((name) => ({ name, type: FINISHED_NAME.test(name) ? 'Closed' : 'Open' }));
+    }
+  }
+
   return {
-    statuses: () => call('GET', '/v1/statuses'),
+    statuses,
     suppliers: async () => (await call('GET', '/v2/inventory/special-orders/metadata')).suppliers,
     listTickets,
     recentSpecialOrders: async () =>

@@ -9,6 +9,7 @@ import { requestBody, findDuplicate } from './part.js';
 
 const CACHE_MS = 3 * 60 * 1000;
 const FINISHED = /closed|cancel/i;
+const TOKEN_LENGTH = 64;
 
 let client = createClient({ getToken: readToken });
 let cache = null;
@@ -81,12 +82,23 @@ const handlers = {
 
   // Tries a new token before keeping it, so a bad paste never replaces a good one.
   async connect({ token }) {
-    const value = String(token ?? '').trim();
-    if (!value || /\s/.test(value)) throw new RepairDeskError('bad_token', 'That does not look like a token. Paste it with no spaces.');
+    // A copy can bring along quotes, line breaks or the word "Bearer".
+    const value = String(token ?? '').replace(/^\s*bearer\s+/i, '').replace(/[^\x21-\x7e]|["'`]/g, '');
+    if (!value) throw new RepairDeskError('bad_token', 'Paste your RepairDesk API token first.');
     const trial = createClient({ getToken: async () => value });
+    let suppliers;
+    try {
+      await trial.listTickets({ pagesize: 1 });
+      suppliers = await trial.suppliers();
+    } catch (error) {
+      if (error.code === 'bad_token' && value.length !== TOKEN_LENGTH) {
+        error.message =
+          `RepairDesk did not accept this. You pasted ${value.length} characters, and API tokens have ${TOKEN_LENGTH}. ` +
+          'It may be cut short, or it may be the older API key from the same RepairDesk page. Use Generate API Token and copy the whole token.';
+      }
+      throw error;
+    }
     const statuses = await trial.statuses();
-    await trial.listTickets({ pagesize: 1 });
-    const suppliers = await trial.suppliers();
     await saveToken(value);
     cache = null;
     return { statuses, suppliers, openStatuses: defaultOpenStatuses(statuses) };
@@ -134,6 +146,7 @@ api.runtime.onMessage.addListener((message, sender, respond) => {
         respond({
           ok: false,
           code: error.code ?? 'bug',
+          detail: error.detail ?? '',
           message: error instanceof RepairDeskError ? error.message : 'Something went wrong in the extension.',
         }),
     );

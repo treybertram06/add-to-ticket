@@ -34,7 +34,7 @@ test('sends the documented special part request', async () => {
 });
 
 test('explains each kind of failure', async () => {
-  const code = async (res) => clientWith(async () => res()).statuses().then(() => 'ok', (e) => e.code);
+  const code = async (res) => clientWith(async () => res()).suppliers().then(() => 'ok', (e) => e.code);
   assert.equal(await code(() => reply(401, {})), 'bad_token');
   assert.equal(await code(() => reply(200, { success: false, statusCode: 401 })), 'bad_token'); // v1 style
   assert.equal(await code(() => reply(403, {})), 'forbidden');
@@ -42,7 +42,7 @@ test('explains each kind of failure', async () => {
   assert.equal(await code(() => reply(504, {})), 'down');
   assert.equal(await code(() => { throw new TypeError('offline'); }), 'down');
   const rejected = clientWith(async () => reply(400, { message: 'Validation failed', errors: { name: ['name is required'] } }));
-  await assert.rejects(rejected.statuses(), /name is required/);
+  await assert.rejects(rejected.suppliers(), /name is required/);
 });
 
 test('reads ticket pages until the last one, up to the limit', async () => {
@@ -94,4 +94,16 @@ test('asks RepairDesk for the spellings phone numbers are saved in', () => {
   assert.deepEqual(remoteQueries('T-1027'), [{ order_id: '1027' }]);
   assert.deepEqual(remoteQueries('Sam Lee'), [{ customer_name: 'Sam Lee' }]);
   assert.deepEqual(remoteQueries('a'), []);
+});
+
+test('works out statuses from tickets when the older API refuses', async () => {
+  const client = clientWith(async (url) =>
+    url.includes('/v1/')
+      ? reply(200, { success: false, statusCode: 401 })
+      : reply(200, { data: { records: [{ status_list: ['Waiting for Parts'] }, { status_list: ['Repaired & Collected'] }], lastPage: 1 } }),
+  );
+  assert.deepEqual(await client.statuses(), [
+    { name: 'Waiting for Parts', type: 'Open' },
+    { name: 'Repaired & Collected', type: 'Closed' },
+  ]);
 });
