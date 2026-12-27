@@ -188,8 +188,7 @@ test('leaves tickets alone that it does not understand', () => {
   assert.match(problem((v1) => { v1.devices[0].item_type = 0; }), /not a repair/);
   const invoiced = (due) => (v1) => { v1.summary.invoice = { isInvoice: true, id: 5, amount_due: due, amount_paid: '20.00', payments: [{ id: 1 }] }; };
   assert.equal(problem(invoiced('1255.60')), '');
-  assert.match(problem(invoiced('0.00')), /paid in full/);
-  assert.match(problem(invoiced('')), /paid in full/);
+  assert.equal(problem(invoiced('0.00')), '');
   assert.match(problem((v1) => { v1.devices[0].network = { name: 'Rogers' }; }), /network/);
   assert.equal(problem((v1) => { v1.devices[0].network = { name: '' }; }), '');
   assert.match(problem((v1) => { v1.summary.deposit_invoice.isLinked = true; }), /deposit/);

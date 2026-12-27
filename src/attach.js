@@ -29,10 +29,10 @@ export function attachProblem(v1, v2, lineId) {
   if (!Array.isArray(line.parts)) return 'RepairDesk did not list the parts on the repair.';
   if ((line.custom_fields ?? []).some((f) => text(f?.value))) return 'The repair has custom fields filled in.';
   if (text(line.network?.name)) return 'The repair has a network filled in.'; // The update may clear it.
-  // An invoice that still has money owing is fine. The other two are untested.
-  const { invoice, deposit_invoice: deposit } = v1.summary;
+  // An invoice is fine, paid or not. A price change here would reach it, so attachBody
+  // sends the price, tax and totals exactly as read. Deposits are untested.
+  const deposit = v1.summary.deposit_invoice;
   if (deposit?.isLinked || deposit?.payments?.length) return 'The ticket has a deposit.';
-  if ((invoice?.isInvoice || invoice?.payments?.length) && !(Number(invoice.amount_due) > 0)) return 'The invoice is already paid in full.';
   if (v1.devices.some((d) => Number(d.tax_inclusive))) return 'The ticket has prices with tax included.';
   const [subtotal, discount, tax, total] = ['subtotal', 'discount', 'total_tax', 'total'].map((k) => money(v1.summary, k));
   // The totals are sent back, so they have to be understood first.
