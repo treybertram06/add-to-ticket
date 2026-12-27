@@ -61,3 +61,7 @@ npm run lint
 | `ui/` | The panel and the settings page |
 
 See [PRIVACY.md](PRIVACY.md) for what the extension does with data.
+
+## Licence
+
+[MIT with the Commons Clause](LICENSE). You can use, change and share this for free, including in a business, as long as you keep the copyright notice. You can't sell it, or sell a service whose value comes mainly from it. That limit means it is not "open source" in the official sense.
