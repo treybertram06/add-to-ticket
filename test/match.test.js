@@ -75,3 +75,14 @@ test('matches on shared words when the ticket has no device', () => {
   assert.equal(rank('Back Glass for iPhone 12 6.1')[0], 'T-1004');
   assert.ok(!rank('Headband for Sony WH-1000XM4').includes('T-1005'));
 });
+
+test('a bare repair name is not a device', () => {
+  const now = NOW;
+  const line = (device, repair) => ({ device, repair, status: 'In Progress' });
+  const ticket = (number, ...lines) => ({ number, created: '2026-12-20', lines });
+  const part = { title: 'Battery for iPhone 13 Mini', options: [] };
+  assert.deepEqual(rankTickets([ticket('T-1', line('', 'Battery Replacement'))], part, { now }), []);
+  // A line that does not match must not hide one that does.
+  const two = ticket('T-2', line('', 'Battery Replacement'), line('iPhone 13 Mini', 'Diagnostic'));
+  assert.deepEqual(rankTickets([two], part, { now }).map((t) => t.number), ['T-2']);
+});

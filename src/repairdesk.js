@@ -60,7 +60,7 @@ export function createClient({ getToken, fetch = globalThis.fetch.bind(globalThi
     if (status === 403) throw fail('forbidden', undefined, detail);
     if (status === 404) throw fail('not_found');
     if (status === 429) throw fail('busy');
-    if (status >= 500 || !json) throw fail('down');
+    if (status >= 500 || !json) throw Object.assign(fail('down'), { status });
     if (status >= 400) throw fail('rejected', validationMessage(json));
     return json.data;
   }

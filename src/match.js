@@ -188,9 +188,12 @@ const words = (raw) =>
 
 const near = (a, b) => a === b || (a.length >= 6 && b.length >= 6 && /\d/.test(a) && (a.startsWith(b) || b.startsWith(a)));
 
-function deviceScore(device, listing, option) {
-  if (!device) return { score: 0 };
-  const own = readModels(device);
+// Without a device, a model named in the repair still counts ("iPhone 12 back
+// glass"). Its other words are left to keywordScorer, or every "Battery
+// Replacement" would match every battery.
+function deviceScore(line, listing, option) {
+  const device = line.device;
+  const own = readModels(device || line.repair);
   const families = Object.keys(own.models);
 
   for (const code of own.codes) {
@@ -277,9 +280,11 @@ export function rankTickets(tickets, part, { statusOrder = [], now = Date.now(),
   for (const ticket of tickets) {
     let best = null;
     for (const line of ticket.lines) {
-      const device = deviceScore(line.device || line.repair, listing, option);
+      const device = deviceScore(line, listing, option);
       const shared = sharedWords(line);
-      const evidence = device.clash ? device.score : Math.max(device.score, shared);
+      const evidence = Math.max(device.score, shared);
+      // Skip the line, not the ticket: another line may still match.
+      if (device.clash || (namesDevice && evidence < 15)) continue;
       const repairs = readRepairs(line.repair);
       let score = evidence;
       if ([...repairs].some((r) => wanted.has(r))) score += 25;
@@ -289,12 +294,14 @@ export function rankTickets(tickets, part, { statusOrder = [], now = Date.now(),
       else if (place > 0) score += 4;
       const age = Math.max(0, (now - Date.parse((ticket.created ?? '').replace(' ', 'T'))) / DAY);
       score += 8 * 0.5 ** ((Number.isFinite(age) ? age : 365) / 30);
-      if (!best || score > best.score) best = { score, skip: Boolean(device.clash) || (namesDevice && evidence < 15) };
+      if (!best || score > best.score) best = { score, fits: evidence >= 15 };
     }
     if (best) ranked.push({ ...ticket, match: best });
   }
+  // Tickets that share only a repair are a last resort.
+  const anyFits = ranked.some((t) => t.match.fits);
   return ranked
-    .filter((t) => !t.match.skip && t.match.score >= 20)
+    .filter((t) => t.match.score >= 20 && (t.match.fits || !anyFits))
     .sort((a, b) => b.match.score - a.match.score)
     .slice(0, limit);
 }

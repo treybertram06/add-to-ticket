@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createClient } from '../src/repairdesk.js';
-import { findDuplicate, orderNotes, productKey, requestBody, shortTitle, suggestedName } from '../src/part.js';
+import { findDuplicate, orderNotes, productKey, requestBody, sameListing, shortTitle, suggestedName } from '../src/part.js';
 import { guessCurrency, readPrice } from '../src/money.js';
 import { remoteQueries, searchLocal } from '../src/tickets.js';
 import { TICKETS } from './tickets.js';
@@ -131,4 +131,10 @@ test('reads prices in the ways shops write them', () => {
   assert.equal(readPrice(''), null);
   assert.equal(guessCurrency('America/Vancouver'), 'CAD');
   assert.equal(guessCurrency('America/Chicago'), 'USD');
+});
+
+test('notices when another option was picked', () => {
+  assert.ok(sameListing(part, { ...part, price: 'CAD $1.00' }));
+  assert.ok(!sameListing(part, { ...part, options: [{ name: 'Color Name', value: 'White' }] }));
+  assert.ok(!sameListing(part, { ...part, link: 'https://www.amazon.ca/dp/B0OTHER123' }));
 });

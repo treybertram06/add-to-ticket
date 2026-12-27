@@ -1,6 +1,6 @@
 import { api } from '../src/platform.js';
 import { readPrice } from '../src/money.js';
-import { suggestedName } from '../src/part.js';
+import { sameListing, suggestedName } from '../src/part.js';
 
 const $ = (id) => document.getElementById(id);
 const ask = async (type, data) => {
@@ -127,6 +127,13 @@ $('form').addEventListener('submit', async (event) => {
   $('add').textContent = 'Adding…';
   $('tickets').disabled = true;
   try {
+    const now = await ask('readPart', { tab: givenTab }).catch(() => null);
+    if (now && !sameListing(now, part)) {
+      part = now;
+      await start();
+      say('The listing changed while this was open. Check the part, then add it.', 'warn');
+      return;
+    }
     const result = await ask('add', { ticketId: ticket.id, part: edited, allowDuplicate: confirmDuplicate });
     if (result.duplicate) {
       confirmDuplicate = true;
@@ -167,6 +174,8 @@ document.addEventListener('keydown', (event) => {
 });
 
 async function start() {
+  if (!part) throw new Error('Open a product page first, then try again.');
+  confirmDuplicate = false;
   say(''); // Clear an old token error after reconnecting.
   const status = await ask('status');
   settings = status.settings;
@@ -197,5 +206,5 @@ try {
 }
 // Pick up where staff left off once they have connected in the settings tab.
 api.storage.onChanged.addListener((changes) => {
-  if (changes.token && $('done').hidden) start();
+  if (changes.token && part && $('done').hidden) start();
 });

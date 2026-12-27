@@ -80,6 +80,9 @@ export function productKey(link) {
   return link || null;
 }
 
+// Staff can pick another colour or size on the page while the panel is open.
+export const sameListing = (a, b) => a.link === b.link && JSON.stringify(a.options) === JSON.stringify(b.options);
+
 const sameText = (a, b) => (a ?? '').trim().toLowerCase() === (b ?? '').trim().toLowerCase();
 
 // AliExpress uses one product number for every option, so the name must match too.

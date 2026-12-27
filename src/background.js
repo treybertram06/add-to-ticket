@@ -39,24 +39,22 @@ async function openTickets() {
   return cache;
 }
 
-async function addPart(ticketId, part, options, allowDuplicate) {
+// Adds the part. `known` holds the ids of the special orders from before, so if no
+// answer comes back it can tell whether this part was saved after all.
+async function addPart(ticketId, part, options, known) {
   try {
     await client.addSpecialPart(ticketId, requestBody(part, options));
   } catch (error) {
     if (error.code !== 'down') throw error;
-    // The part may have been saved even though no answer came back.
     const orders = await client.recentSpecialOrders().catch(() => null);
     if (!orders) {
       throw new RepairDeskError('unknown', 'RepairDesk did not answer, so the part may or may not have been added. Check the ticket before trying again.');
     }
-    if (allowDuplicate) {
-      throw new RepairDeskError('unknown', 'RepairDesk did not answer. Check the ticket before trying again.');
-    }
-    if (!findDuplicate(orders, ticketId, part)) {
-      throw new RepairDeskError('down', 'RepairDesk did not answer and the part was not added. You can try again.');
+    if (!findDuplicate(orders.filter((o) => !known.has(o.id)), ticketId, part)) {
+      error.message = 'RepairDesk did not answer and the part was not added. Check the ticket, then try again.';
+      throw error;
     }
   }
-  return { added: true, costSaved: null, refusal: '' };
 }
 
 const handlers = {
@@ -78,30 +76,36 @@ const handlers = {
 
   async add({ ticketId, part, allowDuplicate }) {
     const settings = await getSettings();
-    const before = allowDuplicate && !part.cost ? [] : await client.recentSpecialOrders();
+    const before = await client.recentSpecialOrders();
+    const known = new Set(before.map((o) => o.id));
     if (!allowDuplicate) {
       const existing = findDuplicate(before, ticketId, part);
       if (existing) return { duplicate: true, name: existing.name };
     }
     const options = { supplierId: settings.suppliers[part.site], staffName: settings.staffName };
-    if (!part.cost) return addPart(ticketId, part, options, allowDuplicate);
+    if (!part.cost) {
+      await addPart(ticketId, part, options, known);
+      return { added: true, costSaved: null, refusal: '' };
+    }
 
     const like = before.length ? await client.stockRecord(before[0].product_id).catch(() => null) : null;
+    let withoutCost = false;
     let refusal = '';
     try {
-      await addPart(ticketId, part, { ...options, withCost: true, like }, allowDuplicate);
+      await addPart(ticketId, part, { ...options, withCost: true, like }, known);
     } catch (error) {
-      // Either way nothing was saved, and the cost may be why, so try without it.
-      if (!['rejected', 'down'].includes(error.code)) throw error;
-      refusal = error.message;
-      await addPart(ticketId, part, options, allowDuplicate);
+      // Try again without the cost only after a clear refusal. After a timeout the
+      // first request could still go through, and the part would be added twice.
+      if (error.code !== 'rejected' && error.status !== 500) throw error;
+      withoutCost = true;
+      if (error.code === 'rejected') refusal = error.message;
+      await addPart(ticketId, part, options, known);
     }
     // Look at what was really saved instead of trusting the answer.
-    const known = new Set(before.map((o) => o.id));
     const orders = await client.recentSpecialOrders().catch(() => null);
     const saved = orders && findDuplicate(orders.filter((o) => !known.has(o.id)), ticketId, part);
     const costSaved = saved ? Math.abs(Number(saved.cost_price) - part.cost) < 0.005 : null;
-    return { added: true, costSaved: refusal ? false : costSaved, refusal };
+    return { added: true, costSaved: withoutCost ? false : costSaved, refusal };
   },
 
   // Saving and checking are separate, so a token can be checked again later
@@ -170,13 +174,15 @@ api.runtime.onMessage.addListener((message, sender, respond) => {
     .then(() => handler(message, sender))
     .then(
       (data) => respond({ ok: true, data }),
-      (error) =>
+      (error) => {
+        if (!(error instanceof RepairDeskError)) console.error(error); // A bug, so leave a trace.
         respond({
           ok: false,
           code: error.code ?? 'bug',
           detail: error.detail ?? '',
           message: error instanceof RepairDeskError ? error.message : 'Something went wrong in the extension.',
-        }),
+        });
+      },
     );
   return true;
 });
