@@ -42,10 +42,13 @@ test('links to the chosen AliExpress colour', () => {
   assert.equal(linkWith([{ path: '14:94', skuIdStr: '1"&evil' }]), url);
   assert.equal(linkWith([{ path: '14:10', skuIdStr: '12000038289584451' }]), url);
   assert.equal(linkWith(undefined), url);
-  // With a second row, both choices have to match, in any order.
+  // A row without a choice leaves several matches.
+  assert.equal(linkWith([{ path: '14:94;5:200', skuIdStr: '12000038289584470' }, { path: '14:94;5:201', skuIdStr: '12000038289584471' }]), url);
+  // With a second row, both choices have to match, in any order. The page doesn't
+  // show the third part.
   const size = '<div data-sku-col="5-200" class="sku-item--text--x sku-item--selected--x">L</div>';
   assert.equal(linkWith(paths, size), url);
-  assert.match(linkWith([...paths, { path: '5:200;14:94', skuIdStr: '12000038289584470' }], size), /12000038289584470/);
+  assert.match(linkWith([...paths, { path: '5:200;200007763:201336100;14:94', skuIdStr: '12000038289584470' }], size), /12000038289584470/);
 });
 
 test('leaves blanks when a page has changed', () => {
